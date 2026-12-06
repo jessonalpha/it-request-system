@@ -42,7 +42,7 @@ export default function Tickets() {
   const [category, setCategory] = useState("")
   const [priority, setPriority] = useState("")
   const [taggedUserIds, setTaggedUserIds] = useState<string[]>([]) 
-  const [tagResetKey, setTagResetKey] = useState(0)
+  const [isTagMenuOpen, setIsTagMenuOpen] = useState(false)
 
   // --- Success Popup State ---
   const [createdTicket, setCreatedTicket] = useState<{ id: number; ticketNum: string } | null>(null)
@@ -70,8 +70,15 @@ export default function Tickets() {
       .then(data => setMyPermissions(data.permissions || {}))
       .catch(() => setMyPermissions({}))
 
-    fetch('/api/settings', { headers }).then(res => res.json()).then(data => setAppSettings(data)).catch(() => {})
-    fetch(`/api/users?propertyFilter=${activeProperty}`, { headers }).then(res => res.ok && res.json()).then(data => data && setUsers(data)).catch(() => {})
+    fetch('/api/settings', { headers })
+      .then(res => res.json())
+      .then(data => setAppSettings(data))
+      .catch(() => {})
+
+    fetch(`/api/users?propertyFilter=${activeProperty}`, { headers })
+      .then(res => (res.ok ? res.json() : []))
+      .then(data => setUsers(Array.isArray(data) ? data : []))
+      .catch(() => setUsers([]))
 
     fetch('/api/my-properties', { headers })
       .then(res => res.ok ? res.json() : { properties: [], role: 'User' })
@@ -178,6 +185,7 @@ export default function Tickets() {
         const newTicket = await response.json()
         setRequests([newTicket, ...requests]) 
         setIsDialogOpen(false)
+        setIsTagMenuOpen(false)
         setTitle(""); setDescription(""); setCategory(""); setPriority(""); setTaggedUserIds([]) 
         setActiveTab("All")
         
@@ -523,7 +531,13 @@ export default function Tickets() {
       </div>
 
       {/* NEW GEN CREATE TICKET MODAL */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog
+        open={isDialogOpen}
+        onOpenChange={(open) => {
+          setIsDialogOpen(open)
+          if (!open) setIsTagMenuOpen(false)
+        }}
+      >
         <DialogContent className="w-[90vw] max-w-[450px] bg-white p-6 rounded-2xl border-none shadow-2xl">
           <DialogHeader className="mb-2">
             <DialogTitle className="text-xl font-bold text-slate-900">Create Request</DialogTitle>
@@ -568,26 +582,62 @@ export default function Tickets() {
 
             <div className="space-y-2 pt-2 border-t border-slate-100">
               <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Tag Users (Optional)</Label>
-              <Select 
-                key={tagResetKey}
-                onValueChange={(val) => {
-                  if (val && !taggedUserIds.includes(val)) {
-                    setTaggedUserIds([...taggedUserIds, val])
-                    setTagResetKey(prev => prev + 1)
-                  }
-                }}
+              <button
+                type="button"
+                onClick={() => setIsTagMenuOpen((prev) => !prev)}
+                className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-left flex items-center justify-between text-slate-600 hover:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                <SelectTrigger className="w-full max-w-none h-10 rounded-xl bg-slate-50 border-slate-200 focus-visible:ring-indigo-500 text-slate-500">
-                  <span className="font-normal text-sm">Select staff to tag...</span>
-                </SelectTrigger>
-                <SelectContent className="bg-white rounded-xl shadow-xl border-slate-100">
-                  {users.map(u => (
-                    <SelectItem key={u.id} value={u.id.toString()}>
-                      {u.firstName || u.lastName ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : u.email} {u.property ? `(${u.property.code})` : '(Global)'}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <span>
+                  {taggedUserIds.length > 0
+                    ? `${taggedUserIds.length} staff selected`
+                    : "Select staff to tag..."}
+                </span>
+                <span className="text-slate-400 text-xs">{isTagMenuOpen ? "▲" : "▼"}</span>
+              </button>
+
+              {isTagMenuOpen && (
+                <div className="w-full max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 space-y-1">
+                  {users.length === 0 ? (
+                    <div className="px-3 py-2 text-xs text-slate-400">
+                      No staff loaded — check /api/users in DevTools Network tab.
+                    </div>
+                  ) : (
+                    users.map((u) => {
+                      const idStr = u.id.toString()
+                      const isSelected = taggedUserIds.includes(idStr)
+                      const label =
+                        u.firstName || u.lastName
+                          ? `${u.firstName || ""} ${u.lastName || ""}`.trim()
+                          : u.email
+                      const propTag = u.property ? `(${u.property.code})` : "(Global)"
+
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          onClick={() => {
+                            setTaggedUserIds((prev) =>
+                              prev.includes(idStr)
+                                ? prev.filter((x) => x !== idStr)
+                                : [...prev, idStr]
+                            )
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center justify-between transition-colors ${
+                            isSelected
+                              ? "bg-indigo-50 text-indigo-700 font-semibold"
+                              : "text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span>
+                            {label} <span className="text-xs text-slate-400">{propTag}</span>
+                          </span>
+                          {isSelected && <span className="text-xs font-bold">✓</span>}
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              )}
               
               {taggedUserIds.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-2">
