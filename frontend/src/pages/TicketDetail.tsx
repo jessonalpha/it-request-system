@@ -50,6 +50,7 @@ export default function TicketDetail() {
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const commentsEndRef = useRef<HTMLDivElement>(null)
+  const prevLastCommentId = useRef<number | string | null>(null)
 
   const userRole = localStorage.getItem('role') || 'User'
   const isAdmin = userRole === 'Admin' || userRole === 'Super_Admin'
@@ -83,26 +84,55 @@ export default function TicketDetail() {
       return
     }
 
+    let isMounted = true
+    let isFetchingTicket = false
+    prevLastCommentId.current = null
+
     const headers = { 'Authorization': `Bearer ${token}` }
+    const noCacheHeaders = {
+      'Authorization': `Bearer ${token}`,
+      'Cache-Control': 'no-cache'
+    }
 
-    fetch('/api/settings', { headers }).then(res => res.json()).then(data => setAppSettings(data)).catch(err => console.error(err))
-    fetch('/api/users', { headers }).then(res => res.json()).then(data => setUsers(data)).catch(err => console.error(err))
+    fetch('/api/settings', { headers })
+      .then(res => res.json())
+      .then(data => { if (isMounted) setAppSettings(data) })
+      .catch(err => console.error(err))
 
-    const fetchTicketData = async () => {
+    fetch('/api/users', { headers })
+      .then(res => res.json())
+      .then(data => { if (isMounted) setUsers(data) })
+      .catch(err => console.error(err))
+
+    const fetchTicketData = async (isBackground = false) => {
+      if (isBackground && (document.hidden || isFetchingTicket)) return
+      isFetchingTicket = true
+
       try {
-        const response = await fetch(`/api/requests/${id}`, { headers })
+        const response = await fetch(`/api/requests/${id}`, {
+          headers: noCacheHeaders,
+          cache: 'no-store'
+        })
         if (response.status === 401 || response.status === 403) return handleLogout()
-        if (response.ok) setTicket(await response.json())
+        if (response.ok) {
+          const data = await response.json()
+          if (isMounted) setTicket(data)
+        }
       } catch (error) {
-        console.error("Failed to fetch ticket details")
+        if (!isBackground) console.error("Failed to fetch ticket details")
       } finally {
-        setLoading(false)
+        isFetchingTicket = false
+        if (isMounted && !isBackground) setLoading(false)
       }
     }
 
-    const fetchNotifications = async () => {
+    const fetchNotifications = async (isBackground = false) => {
+      if (isBackground && document.hidden) return
       try {
-        const response = await fetch('/api/notifications', { headers })
+        const response = await fetch('/api/notifications', {
+          headers: noCacheHeaders,
+          cache: 'no-store'
+        })
         if (response.ok) {
           const data = await response.json()
           const currentUnread = data.filter((n: any) => !n.isRead).length
@@ -113,22 +143,51 @@ export default function TicketDetail() {
           }
 
           prevUnreadCount.current = currentUnread
-          setNotifications(data)
+          if (isMounted) setNotifications(data)
         }
-      } catch (error) { console.error("Failed to fetch notifications") }
+      } catch (error) {
+        if (!isBackground) console.error("Failed to fetch notifications")
+      }
     }
 
-    fetchTicketData()
-    fetchNotifications()
+    // Initial load
+    fetchTicketData(false)
+    fetchNotifications(false)
 
-    const intervalId = setInterval(fetchNotifications, 15000)
-    return () => clearInterval(intervalId)
+    // Real-time polling: ticket discussion every 3s, notifications every 15s
+    const ticketIntervalId = setInterval(() => fetchTicketData(true), 3000)
+    const notifIntervalId = setInterval(() => fetchNotifications(true), 15000)
+
+    // Immediately sync when returning to the tab
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        fetchTicketData(true)
+        fetchNotifications(true)
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      isMounted = false
+      clearInterval(ticketIntervalId)
+      clearInterval(notifIntervalId)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [id, navigate])
 
-  // Auto-scroll to bottom of comments
+  // Auto-scroll only when a new comment arrives (prevents scroll jump on 3s polls)
+  const lastCommentId = ticket?.comments?.length
+    ? ticket.comments[ticket.comments.length - 1]?.id
+    : null
+
   useEffect(() => {
-    commentsEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [ticket?.comments])
+    if (lastCommentId !== null && lastCommentId !== prevLastCommentId.current) {
+      commentsEndRef.current?.scrollIntoView({
+        behavior: prevLastCommentId.current === null ? "auto" : "smooth"
+      })
+      prevLastCommentId.current = lastCommentId
+    }
+  }, [lastCommentId])
 
   // --- Notification Handlers ---
   const markAsRead = async (notifId: number) => {
@@ -136,7 +195,7 @@ export default function TicketDetail() {
       await fetch(`/api/notifications/${notifId}/read`, {
         method: 'PATCH', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
       })
-      setNotifications(notifications.map(n => n.id === notifId ? { ...n, isRead: true } : n))
+      setNotifications(prev => prev.map(n => n.id === notifId ? { ...n, isRead: true } : n))
     } catch (error) { console.error("Failed to mark read") }
   }
 
@@ -146,7 +205,7 @@ export default function TicketDetail() {
       await fetch(`/api/notifications/${notifId}`, {
         method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
       })
-      setNotifications(notifications.filter((n: any) => n.id !== notifId))
+      setNotifications(prev => prev.filter((n: any) => n.id !== notifId))
     } catch (error) { console.error("Failed to clear notification") }
   }
 
@@ -177,9 +236,15 @@ export default function TicketDetail() {
 
       if (response.ok) {
         const comment = await response.json()
-        setTicket({ ...ticket, comments: [...ticket.comments, comment] })
+        setTicket((prev: any) => {
+          if (!prev) return prev
+          const existingComments = prev.comments || []
+          if (existingComments.some((c: any) => c.id === comment.id)) return prev
+          return { ...prev, comments: [...existingComments, comment] }
+        })
         setNewMessage("")
         setSelectedFile(null)
+        if (fileInputRef.current) fileInputRef.current.value = ""
       }
     } catch (error) { console.error("Failed to post comment", error) }
   }
@@ -195,7 +260,7 @@ export default function TicketDetail() {
         body: JSON.stringify({ status: newStatus }),
       })
       if (response.ok) {
-        setTicket({ ...ticket, status: newStatus })
+        setTicket((prev: any) => prev ? { ...prev, status: newStatus } : prev)
       }
     } catch (error) { console.error("Failed to update status") }
   }
@@ -585,7 +650,16 @@ export default function TicketDetail() {
                     <div className="flex items-center gap-2 mb-3 p-2 bg-indigo-50 border border-indigo-100 rounded-lg text-xs font-semibold text-indigo-700 inline-flex w-full">
                       <FileText className="w-4 h-4 shrink-0" />
                       <span className="truncate flex-1">{selectedFile.name}</span>
-                      <button onClick={() => setSelectedFile(null)} className="hover:bg-indigo-100 p-1 rounded transition-colors shrink-0"><X className="w-3 h-3" /></button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedFile(null)
+                          if (fileInputRef.current) fileInputRef.current.value = ""
+                        }}
+                        className="hover:bg-indigo-100 p-1 rounded transition-colors shrink-0"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
                     </div>
                   )}
 
