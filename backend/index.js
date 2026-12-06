@@ -742,33 +742,54 @@ app.get('/api/requests', requireAuth, async (req, res) => {
     try {
         const { propertyFilter } = req.query;
         const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+        if (!currentUser) return res.status(401).json({ error: "User not found" });
 
         let allowedProps = [];
         if (currentUser.role !== 'Super_Admin') {
             allowedProps = currentUser.propertyId ? [currentUser.propertyId] : [];
             const perms = currentUser.permissions ? JSON.parse(currentUser.permissions) : {};
-            if (perms.multi_property) allowedProps = [...new Set([...allowedProps, ...perms.multi_property])];
+            if (Array.isArray(perms.multi_property)) {
+                allowedProps = [...new Set([...allowedProps, ...perms.multi_property.map(Number)])];
+            }
         }
 
         let whereClause = {};
 
-        if (propertyFilter && propertyFilter !== 'All') {
-            const targetPropId = parseInt(propertyFilter);
-            if (currentUser.role === 'Super_Admin' || allowedProps.includes(targetPropId)) {
-                whereClause.user = { propertyId: targetPropId };
-            } else {
-                return res.status(403).json({ error: "Access denied to this property context." });
-            }
-        } else if (currentUser.role !== 'Super_Admin') {
-            whereClause.user = { propertyId: { in: allowedProps } };
-        }
-
+        // 1. Standard Users: always see tickets they created OR are tagged in
+        // (even when created by a Global Super Admin or a user from another property)
         if (currentUser.role === 'User') {
             whereClause = {
-                ...whereClause,
                 OR: [
                     { userId: currentUser.id },
                     { taggedUsers: { some: { id: currentUser.id } } }
+                ]
+            };
+        } else if (
+            propertyFilter &&
+            propertyFilter !== 'All' &&
+            propertyFilter !== 'null' &&
+            propertyFilter !== 'undefined'
+        ) {
+            // 2. Admins / Super Admins filtering by a specific property
+            const targetPropId = parseInt(propertyFilter, 10);
+            if (!Number.isNaN(targetPropId)) {
+                if (currentUser.role === 'Super_Admin' || allowedProps.includes(targetPropId)) {
+                    whereClause = {
+                        OR: [
+                            { user: { propertyId: targetPropId } },
+                            { taggedUsers: { some: { propertyId: targetPropId } } }
+                        ]
+                    };
+                } else {
+                    return res.status(403).json({ error: "Access denied to this property context." });
+                }
+            }
+        } else if (currentUser.role !== 'Super_Admin') {
+            // 3. Admins in 'All' view: restrict to their allowed properties
+            whereClause = {
+                OR: [
+                    { user: { propertyId: { in: allowedProps } } },
+                    { taggedUsers: { some: { propertyId: { in: allowedProps } } } }
                 ]
             };
         }
@@ -780,6 +801,7 @@ app.get('/api/requests', requireAuth, async (req, res) => {
         });
         res.json(requests);
     } catch (error) {
+        console.error("GET REQUESTS ERROR:", error);
         res.status(500).json({ error: "Failed to fetch tickets" });
     }
 });
@@ -1256,15 +1278,15 @@ app.post('/api/projects/:id/quotes/compare', requireAuth, async (req, res) => {
         }
 
         const promptParts = [
-            { text: `You are an expert IT Procurement and Cost-Audit Consultant. Analyze the attached vendor quotation PDFs.
+            {
+                text: `You are an expert IT Procurement and Cost-Audit Consultant. Analyze the attached vendor quotation PDFs.
 
 Comparison Depth: ${depth.toUpperCase()}
 Depth Guidance: ${depthInstruction}
 ${customPrompt ? `User Specific Instructions: "${customPrompt}"` : ""}
 
 CRITICAL INSTRUCTIONS TO PREVENT REPETITION:
-1. You MUST return ONLY a valid JSON object. Do NOT wrap it in markdown blocks like 
-\`\`\`json.
+1. You MUST return ONLY a valid JSON object. Do NOT wrap it in markdown code blocks.
 2. Do NOT write paragraphs. Keep all text in "observations", "keyPros", and "keyCons" strictly to short bullet points (max 15 words per point).
 3. If a PDF is unreadable, output "Information unavailable". Do NOT repeat yourself.
 
@@ -1300,11 +1322,14 @@ Return EXACTLY this JSON structure:
   "observations": ["Observation 1"]
 }
 
-Attached PDFs:` }
+Attached PDFs:`
+            }
         ];
 
         for (const quote of quotes) {
-            promptParts.push({ text: `\n\n=== VENDOR: ${quote.vendorName} ===\nAmount: ₹${quote.amount}\nNotes: ${quote.description || 'None'}` });
+            promptParts.push({
+                text: `\n\n=== VENDOR: ${quote.vendorName} ===\nAmount: ₹${quote.amount}\nNotes: ${quote.description || 'None'}`
+            });
 
             if (quote.fileUrl && quote.fileUrl.toLowerCase().endsWith('.pdf')) {
                 const localPath = quote.fileUrl.replace('/api/', '');
