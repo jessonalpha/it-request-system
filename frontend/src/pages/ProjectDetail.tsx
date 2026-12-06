@@ -1,6 +1,29 @@
 import { useState, useRef, useEffect } from "react"
 import { useParams, Link, useNavigate } from "react-router-dom"
-import { Sparkles, Paperclip, Send, X, FileText, Trash2, Edit, CheckCircle, TrendingDown, TrendingUp, Download, Check, RotateCcw, Menu, Bell, LogOut, CheckCircle2, ArrowLeft, MessageSquare, FileSpreadsheet } from "lucide-react"
+import {
+  Sparkles,
+  Paperclip,
+  Send,
+  X,
+  FileText,
+  Trash2,
+  Edit,
+  CheckCircle,
+  TrendingDown,
+  TrendingUp,
+  Download,
+  Check,
+  RotateCcw,
+  Menu,
+  Bell,
+  LogOut,
+  CheckCircle2,
+  ArrowLeft,
+  MessageSquare,
+  FileSpreadsheet,
+  Tag,
+  User
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -8,7 +31,17 @@ import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger
+} from "@/components/ui/alert-dialog"
 
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
@@ -19,8 +52,8 @@ export default function ProjectDetail() {
   const navigate = useNavigate()
   const [project, setProject] = useState<any>(null)
   const [activeTab, setActiveTab] = useState<"discussion" | "quotes">("discussion")
-  
-  const [users, setUsers] = useState<any[]>([]) 
+
+  const [users, setUsers] = useState<any[]>([])
   const [properties, setProperties] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -39,7 +72,7 @@ export default function ProjectDetail() {
   // --- Edit Project State ---
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editTitle, setEditTitle] = useState("")
-  const [editDescription, setEditDescription] = useState("") 
+  const [editDescription, setEditDescription] = useState("")
   const [editPriority, setEditPriority] = useState("")
   const [editBudget, setEditBudget] = useState("")
   const [editTargetDate, setEditTargetDate] = useState("")
@@ -81,9 +114,9 @@ export default function ProjectDetail() {
     const token = localStorage.getItem('token')
     if (!token) {
       navigate('/login')
-      return 
+      return
     }
-    
+
     const headers = { 'Authorization': `Bearer ${token}` }
 
     fetch('/api/settings', { headers }).then(res => res.json()).then(data => setAppSettings(data))
@@ -115,12 +148,12 @@ export default function ProjectDetail() {
         if (response.ok) {
           const data = await response.json()
           const currentUnread = data.filter((n: any) => !n.isRead).length
-          
+
           if (prevUnreadCount.current !== null && currentUnread > prevUnreadCount.current) {
             const audio = new Audio('/notification.mp3')
             audio.play().catch(err => console.log("Autoplay policy blocked audio:", err))
           }
-          
+
           prevUnreadCount.current = currentUnread
           setNotifications(data)
         }
@@ -129,7 +162,7 @@ export default function ProjectDetail() {
 
     fetchProject()
     fetchNotifications()
-    
+
     const intervalId = setInterval(fetchNotifications, 15000)
     return () => clearInterval(intervalId)
   }, [id, navigate])
@@ -149,7 +182,7 @@ export default function ProjectDetail() {
   }
 
   const clearNotification = async (e: React.MouseEvent, notifId: number) => {
-    e.stopPropagation() 
+    e.stopPropagation()
     try {
       await fetch(`/api/notifications/${notifId}`, {
         method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
@@ -190,7 +223,7 @@ export default function ProjectDetail() {
 
   const openEditModal = () => {
     setEditTitle(project.title)
-    setEditDescription(project.description || "") 
+    setEditDescription(project.description || "")
     setEditPriority(project.priority)
     setEditBudget(project.budget ? project.budget.toString() : "")
     setEditTargetDate(project.targetDate ? new Date(project.targetDate).toISOString().split('T')[0] : "")
@@ -205,15 +238,24 @@ export default function ProjectDetail() {
       const response = await fetch(`/api/projects/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ 
-            title: editTitle, description: editDescription, priority: editPriority, 
-            budget: editBudget || null, targetDate: editTargetDate || null, 
-            propertyId: editPropertyId === "Global" ? null : editPropertyId,
-            taggedUserIds: editTaggedUserIds
-        }), 
+        body: JSON.stringify({
+          title: editTitle,
+          description: editDescription,
+          priority: editPriority,
+          budget: editBudget || null,
+          targetDate: editTargetDate || null,
+          propertyId: editPropertyId === "Global" ? null : editPropertyId,
+          taggedUserIds: editTaggedUserIds
+        }),
       })
       if (response.ok) {
-        setProject(await response.json())
+        const updatedProject = await response.json()
+        setProject((prev: any) => ({
+          ...prev,
+          ...updatedProject,
+          quotes: prev?.quotes || [],
+          comments: prev?.comments || []
+        }))
         setIsEditOpen(false)
       }
     } catch (error) { alert("Network Error") }
@@ -241,22 +283,22 @@ export default function ProjectDetail() {
   }
 
   const openAddQuoteModal = () => {
-    setEditQuoteId(null);
-    setQuoteVendor(""); setQuoteAmount(""); setQuoteDesc(""); setIsRevised("false"); setQuoteFile(null);
-    if (quoteFileRef.current) quoteFileRef.current.value = "";
-    setIsQuoteOpen(true);
-  };
+    setEditQuoteId(null)
+    setQuoteVendor(""); setQuoteAmount(""); setQuoteDesc(""); setIsRevised("false"); setQuoteFile(null)
+    if (quoteFileRef.current) quoteFileRef.current.value = ""
+    setIsQuoteOpen(true)
+  }
 
   const openEditQuoteModal = (quote: any) => {
-    setEditQuoteId(quote.id);
-    setQuoteVendor(quote.vendorName);
-    setQuoteAmount(quote.amount.toString());
-    setQuoteDesc(quote.description || "");
-    setIsRevised(quote.isRevised ? "true" : "false");
-    setQuoteFile(null);
-    if (quoteFileRef.current) quoteFileRef.current.value = "";
-    setIsQuoteOpen(true);
-  };
+    setEditQuoteId(quote.id)
+    setQuoteVendor(quote.vendorName)
+    setQuoteAmount(quote.amount.toString())
+    setQuoteDesc(quote.description || "")
+    setIsRevised(quote.isRevised ? "true" : "false")
+    setQuoteFile(null)
+    if (quoteFileRef.current) quoteFileRef.current.value = ""
+    setIsQuoteOpen(true)
+  }
 
   const handleAddQuote = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -268,10 +310,10 @@ export default function ProjectDetail() {
     if (quoteFile) formData.append("document", quoteFile)
 
     try {
-      const url = editQuoteId 
-        ? `/api/projects/${id}/quotes/${editQuoteId}` 
-        : `/api/projects/${id}/quotes`;
-      const method = editQuoteId ? 'PUT' : 'POST';
+      const url = editQuoteId
+        ? `/api/projects/${id}/quotes/${editQuoteId}`
+        : `/api/projects/${id}/quotes`
+      const method = editQuoteId ? 'PUT' : 'POST'
 
       const response = await fetch(url, {
         method,
@@ -280,34 +322,34 @@ export default function ProjectDetail() {
       })
       if (response.ok) {
         const quote = await response.json()
-        let updatedQuotes;
+        let updatedQuotes
         if (editQuoteId) {
-            updatedQuotes = project.quotes.map((q: any) => q.id === editQuoteId ? quote : q).sort((a: any, b: any) => a.amount - b.amount);
+          updatedQuotes = project.quotes.map((q: any) => q.id === editQuoteId ? quote : q).sort((a: any, b: any) => a.amount - b.amount)
         } else {
-            updatedQuotes = [...project.quotes, quote].sort((a: any, b: any) => a.amount - b.amount);
+          updatedQuotes = [...project.quotes, quote].sort((a: any, b: any) => a.amount - b.amount)
         }
         setProject({ ...project, quotes: updatedQuotes })
         setIsQuoteOpen(false)
       } else {
-        const err = await response.json();
+        const err = await response.json()
         alert(err.error || "Permission Denied or Failed to save quote.")
       }
     } catch (error) { alert("Failed to add quote") }
   }
 
   const handleDeleteQuote = async (quoteId: number) => {
-    if (!window.confirm("Are you sure you want to delete this quote?")) return;
+    if (!window.confirm("Are you sure you want to delete this quote?")) return
     try {
       const response = await fetch(`/api/projects/${id}/quotes/${quoteId}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
       })
       if (response.ok) {
-        const updatedQuotes = project.quotes.filter((q: any) => q.id !== quoteId);
-        setProject({ ...project, quotes: updatedQuotes });
+        const updatedQuotes = project.quotes.filter((q: any) => q.id !== quoteId)
+        setProject({ ...project, quotes: updatedQuotes })
       } else {
-          const err = await response.json();
-          alert(err.error || "Permission Denied.");
+        const err = await response.json()
+        alert(err.error || "Permission Denied.")
       }
     } catch (error) { alert("Network error deleting quote") }
   }
@@ -405,13 +447,13 @@ export default function ProjectDetail() {
     currentY += 8
 
     const commercialHead = [["Vendor", "Total", "Taxes", "Delivery", "Payment Terms", "Warranty"]]
-    const commercialBody = comparisonData.vendors?.map((v: any) => [ v.vendorName, v.totalQuoted, v.taxes, v.deliveryTimeline, v.paymentTerms, v.warranty ]) || []
+    const commercialBody = comparisonData.vendors?.map((v: any) => [v.vendorName, v.totalQuoted, v.taxes, v.deliveryTimeline, v.paymentTerms, v.warranty]) || []
 
     autoTable(doc, { startY: currentY, head: commercialHead, body: commercialBody, headStyles: { fillColor: [30, 58, 138] }, styles: { fontSize: 8 } })
     currentY = (doc as any).lastAutoTable.finalY + 12
 
     if (comparisonData.itemizedMatrix && comparisonData.itemizedMatrix.length > 0) {
-      if (currentY > 160) { doc.addPage(); currentY = 15; }
+      if (currentY > 160) { doc.addPage(); currentY = 15 }
 
       doc.setFont("helvetica", "bold")
       doc.setFontSize(12)
@@ -435,29 +477,64 @@ export default function ProjectDetail() {
     doc.save(`Quote_Comparison_${project?.projectNum || id}.pdf`)
   }
 
+  // --- User Name & Resigned / Removed Status Helpers ---
   const getDisplayName = (u: any) => {
     if (!u) return "Unknown User"
     if (u.firstName || u.lastName) return `${u.firstName || ''} ${u.lastName || ''}`.trim()
-    return u.email?.split('@')[0] || "Unknown"
+    const rawUsername = u.username ? u.username.split('__removed_')[0] : ""
+    if (rawUsername) return rawUsername
+    const cleanEmail = (u.email || "").split('__removed_')[0]
+    return cleanEmail.split('@')[0] || "Unknown User"
   }
-  
+
+  const getTagHandle = (u: any) => {
+    if (!u) return "unknown"
+    if (u.username) return u.username.split('__removed_')[0]
+    if (u.firstName) return u.firstName
+    return (u.email || "").split('__removed_')[0].split('@')[0] || "unknown"
+  }
+
+  const getStatusSuffix = (u: any) => {
+    if (!u || u.status === 'Removed') return " (User Removed)"
+    if (u.status === 'Inactive') return " (Resigned)"
+    return ""
+  }
+
+  const renderUserStatusBadge = (u: any) => {
+    if (!u || u.status === 'Removed') {
+      return (
+        <span className="px-1.5 py-0.5 text-[9px] md:text-[10px] font-bold rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">
+          User Removed
+        </span>
+      )
+    }
+    if (u.status === 'Inactive') {
+      return (
+        <span className="px-1.5 py-0.5 text-[9px] md:text-[10px] font-bold rounded bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+          Resigned
+        </span>
+      )
+    }
+    return null
+  }
+
   const exportProjectReport = () => {
     const doc = new jsPDF()
     const finalizedQuote = project.quotes?.find((q: any) => q.isFinalized)
     const propertyName = project.property?.name || 'Global HQ'
-    let currentY = 20;
+    let currentY = 20
 
     doc.setFont("helvetica", "bold")
     doc.setFontSize(22)
     doc.setTextColor(40, 40, 40)
     doc.text(appSettings.companyName.toUpperCase(), 105, currentY, { align: "center" })
     currentY += 10
-    
+
     doc.setFontSize(16)
     doc.setTextColor(60, 60, 60)
     doc.text(`${project.title} Project Report`, 105, currentY, { align: "center" })
     currentY += 8
-    
+
     doc.setFontSize(12)
     doc.setFont("helvetica", "normal")
     doc.text(propertyName, 105, currentY, { align: "center" })
@@ -465,7 +542,7 @@ export default function ProjectDetail() {
 
     doc.setFont("helvetica", "bold")
     doc.setFontSize(10)
-    doc.text(`SUBMITTED BY: ${getDisplayName(project.user).toUpperCase()}`, 14, currentY)
+    doc.text(`SUBMITTED BY: ${getDisplayName(project.user).toUpperCase()}${getStatusSuffix(project.user).toUpperCase()}`, 14, currentY)
     doc.text(`DATE: ${new Date().toLocaleDateString()}`, 150, currentY)
     currentY += 15
 
@@ -473,58 +550,58 @@ export default function ProjectDetail() {
     doc.setTextColor(30, 58, 138)
     doc.text("1. Project Overview", 14, currentY)
     currentY += 8
-    
+
     doc.setFontSize(11)
     doc.setTextColor(40, 40, 40)
     doc.setFont("helvetica", "normal")
-    doc.text(`Project title: ${project.title}`, 14, currentY); currentY += 6;
-    doc.text(`Location: ${propertyName}`, 14, currentY); currentY += 6;
-    doc.text(`Project ID: ${project.projectNum}`, 14, currentY); currentY += 6;
-    
-    doc.text(`Scope:`, 14, currentY); 
-    const splitScope = doc.splitTextToSize(project.description || "N/A", 160);
-    doc.text(splitScope, 30, currentY);
-    currentY += (splitScope.length * 5) + 5;
+    doc.text(`Project title: ${project.title}`, 14, currentY); currentY += 6
+    doc.text(`Location: ${propertyName}`, 14, currentY); currentY += 6
+    doc.text(`Project ID: ${project.projectNum}`, 14, currentY); currentY += 6
+
+    doc.text(`Scope:`, 14, currentY)
+    const splitScope = doc.splitTextToSize(project.description || "N/A", 160)
+    doc.text(splitScope, 30, currentY)
+    currentY += (splitScope.length * 5) + 5
 
     doc.setFont("helvetica", "bold")
     doc.setFontSize(14)
     doc.setTextColor(30, 58, 138)
     doc.text("2. Commercial Summary", 14, currentY)
     currentY += 8
-    
+
     doc.setFontSize(11)
     doc.setTextColor(40, 40, 40)
     doc.setFont("helvetica", "normal")
-    
-    doc.text(`Estimated Budget: ${project.budget ? project.budget.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) : 'N/A'}`, 14, currentY); currentY += 6;
-    
+
+    doc.text(`Estimated Budget: ${project.budget ? project.budget.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) : 'N/A'}`, 14, currentY); currentY += 6
+
     if (finalizedQuote) {
-      doc.text(`Finalized vendor: ${finalizedQuote.vendorName}`, 14, currentY); currentY += 6;
-      doc.text(`Finalized quote value: ${finalizedQuote.amount.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })} (inclusive of taxes)`, 14, currentY); currentY += 6;
-      doc.text(`Purchase order (PO) issued: _________`, 14, currentY); currentY += 6;
-      
+      doc.text(`Finalized vendor: ${finalizedQuote.vendorName}`, 14, currentY); currentY += 6
+      doc.text(`Finalized quote value: ${finalizedQuote.amount.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })} (inclusive of taxes)`, 14, currentY); currentY += 6
+      doc.text(`Purchase order (PO) issued: _________`, 14, currentY); currentY += 6
+
       if (project.budget) {
         const savings = project.budget - finalizedQuote.amount
-        doc.text(`Budget Variance: ${savings >= 0 ? '+' : ''}${savings.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })} (${savings >= 0 ? 'Savings' : 'Overrun'})`, 14, currentY); currentY += 6;
+        doc.text(`Budget Variance: ${savings >= 0 ? '+' : ''}${savings.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })} (${savings >= 0 ? 'Savings' : 'Overrun'})`, 14, currentY); currentY += 6
       }
     } else {
-      doc.text(`Finalized vendor: Pending Final Approval`, 14, currentY); currentY += 6;
+      doc.text(`Finalized vendor: Pending Final Approval`, 14, currentY); currentY += 6
     }
-    currentY += 5;
+    currentY += 5
 
     doc.setFont("helvetica", "bold")
     doc.setFontSize(14)
     doc.setTextColor(30, 58, 138)
     doc.text("3. Implementation Timeline", 14, currentY)
     currentY += 8
-    
+
     doc.setFontSize(11)
     doc.setTextColor(40, 40, 40)
     doc.setFont("helvetica", "normal")
-    doc.text(`Work started: ${new Date(project.createdAt).toLocaleDateString()}`, 14, currentY); currentY += 6;
-    doc.text(`Work completed: ${project.completedAt ? new Date(project.completedAt).toLocaleDateString() : 'Pending'}`, 14, currentY); currentY += 10;
+    doc.text(`Work started: ${new Date(project.createdAt).toLocaleDateString()}`, 14, currentY); currentY += 6
+    doc.text(`Work completed: ${project.completedAt ? new Date(project.completedAt).toLocaleDateString() : 'Pending'}`, 14, currentY); currentY += 10
 
-    if (currentY > 230) { doc.addPage(); currentY = 20; }
+    if (currentY > 230) { doc.addPage(); currentY = 20 }
 
     doc.setFont("helvetica", "bold")
     doc.setFontSize(14)
@@ -546,18 +623,18 @@ export default function ProjectDetail() {
     })
     currentY = (doc as any).lastAutoTable.finalY + 15
 
-    if (currentY > 200) { doc.addPage(); currentY = 20; }
+    if (currentY > 200) { doc.addPage(); currentY = 20 }
 
     doc.setFont("helvetica", "bold")
     doc.setFontSize(14)
     doc.setTextColor(30, 58, 138)
     doc.text("5. Remarks / Pending Items", 14, currentY)
     currentY += 12
-    
+
     doc.setDrawColor(200, 200, 200)
-    doc.line(14, currentY, 196, currentY); currentY += 10;
-    doc.line(14, currentY, 196, currentY); currentY += 10;
-    doc.line(14, currentY, 196, currentY); currentY += 20;
+    doc.line(14, currentY, 196, currentY); currentY += 10
+    doc.line(14, currentY, 196, currentY); currentY += 10
+    doc.line(14, currentY, 196, currentY); currentY += 20
 
     doc.setFont("helvetica", "bold")
     doc.setFontSize(14)
@@ -567,7 +644,7 @@ export default function ProjectDetail() {
 
     doc.setFontSize(11)
     doc.setTextColor(40, 40, 40)
-    
+
     doc.text("Date: ____________________", 14, currentY)
     currentY += 25
 
@@ -575,7 +652,7 @@ export default function ProjectDetail() {
     doc.text("_________________________", 80, currentY)
     doc.text("_________________________", 146, currentY)
     currentY += 6
-    
+
     doc.setFont("helvetica", "bold")
     doc.text("IT Manager", 25, currentY)
     doc.text("General Manager", 90, currentY)
@@ -585,9 +662,9 @@ export default function ProjectDetail() {
   }
 
   // --- COMPONENT PERMISSION CHECKS ---
-  const canAddQuote = isAdmin || !!myPermissions.add_quotes;
-  const canEditQuote = isAdmin || !!myPermissions.edit_quotes;
-  const canDeleteQuote = isAdmin || !!myPermissions.delete_quotes;
+  const canAddQuote = isAdmin || !!myPermissions.add_quotes
+  const canEditQuote = isAdmin || !!myPermissions.edit_quotes
+  const canDeleteQuote = isAdmin || !!myPermissions.delete_quotes
 
   const unreadCount = notifications.filter(n => !n.isRead).length
 
@@ -597,13 +674,13 @@ export default function ProjectDetail() {
   const finalizedQuote = project.quotes?.find((q: any) => q.isFinalized)
   const budgetDelta = project.budget && finalizedQuote ? project.budget - finalizedQuote.amount : null
   const isCompleted = project.status === "Completed"
-  
+
   const pipeline = ["Scoping", "Quoting", "Approved", "Execution", "Completed"]
   const currentStageIndex = pipeline.indexOf(project.status)
 
   return (
     <div className="flex flex-col h-screen bg-slate-100">
-      
+
       {/* TOP RIBBON */}
       <header className="h-16 bg-slate-900 text-white flex items-center justify-between px-4 md:px-6 shrink-0 shadow-md relative z-30">
         <div className="flex items-center gap-3">
@@ -681,26 +758,30 @@ export default function ProjectDetail() {
 
         <main className="flex-1 p-4 md:p-8 overflow-y-auto overflow-x-hidden w-full">
           <div className="max-w-5xl mx-auto space-y-6">
-            
+
             <div>
               <button onClick={() => navigate('/projects')} className="flex items-center text-xs md:text-sm text-slate-500 hover:text-indigo-600 mb-4 transition-colors font-medium">
                 <ArrowLeft className="w-4 h-4 mr-1" /> Back to Portfolio
               </button>
-              
+
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                 <div>
                   <h1 className="text-xl md:text-3xl font-bold text-slate-900 leading-tight">
                     {project.title}
                     <span className={`ml-3 align-middle px-2.5 py-1 rounded-full text-[10px] md:text-xs font-bold uppercase tracking-wider ${project.priority === 'High' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>{project.priority}</span>
                   </h1>
-                  <p className="text-xs md:text-sm text-slate-500 mt-1">{project.projectNum} • Drafted by {getDisplayName(project.user)} • {project.property?.name || 'Global HQ'}</p>
+                  <div className="text-xs md:text-sm text-slate-500 mt-1 flex items-center gap-1.5 flex-wrap">
+                    <span>{project.projectNum} • Drafted by {getDisplayName(project.user)}</span>
+                    {renderUserStatusBadge(project.user)}
+                    <span>• {project.property?.name || 'Global HQ'}</span>
+                  </div>
                 </div>
-                
+
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Button variant="outline" size="sm" onClick={exportProjectReport} className="h-9 text-slate-700 border-slate-300 text-xs md:text-sm">
                     <Download className="w-4 h-4 mr-1 md:mr-2" /> <span className="hidden sm:inline">Export Report</span><span className="sm:hidden">Export</span>
                   </Button>
-                  
+
                   {isAdmin && !isCompleted && (
                     <Button size="sm" onClick={() => handleStatusChange('Completed')} className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white text-xs md:text-sm">
                       <CheckCircle className="w-4 h-4 mr-1 md:mr-2" /> <span className="hidden sm:inline">Mark Completed</span><span className="sm:hidden">Complete</span>
@@ -733,14 +814,14 @@ export default function ProjectDetail() {
                 </div>
               </div>
             </div>
-            
+
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-              
+
               <div className="p-4 md:p-6 border-b border-slate-100 bg-slate-50 overflow-x-auto [&::-webkit-scrollbar]:hidden">
                 <div className="min-w-[500px] relative px-2">
                   <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-slate-200 rounded-full z-0"></div>
                   <div className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-indigo-600 rounded-full z-0 transition-all duration-500" style={{ width: `${(currentStageIndex / (pipeline.length - 1)) * 100}%` }}></div>
-                  
+
                   <div className="flex items-center justify-between">
                     {pipeline.map((stage, idx) => {
                       const isPassed = idx <= currentStageIndex
@@ -789,20 +870,38 @@ export default function ProjectDetail() {
 
               {activeTab === "discussion" && (
                 <div className="flex flex-col lg:flex-row divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
-                  <div className="flex-1 p-4 md:p-6 bg-white">
-                    <h3 className="text-[10px] md:text-xs font-bold text-slate-400 mb-2 uppercase tracking-wider">Project Scope</h3>
-                    <div className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
-                      {project.description}
+                  <div className="flex-1 p-4 md:p-6 bg-white space-y-6">
+                    <div>
+                      <h3 className="text-[10px] md:text-xs font-bold text-slate-400 mb-2 uppercase tracking-wider">Project Scope</h3>
+                      <div className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">
+                        {project.description}
+                      </div>
                     </div>
+
+                    {project.taggedUsers && project.taggedUsers.length > 0 && (
+                      <div className="pt-4 border-t border-slate-100">
+                        <h3 className="text-[10px] md:text-xs font-bold text-slate-400 mb-2 uppercase tracking-wider flex items-center gap-1">
+                          <Tag className="w-3 h-3" /> Stakeholders
+                        </h3>
+                        <div className="flex flex-wrap gap-2">
+                          {project.taggedUsers.map((tu: any) => (
+                            <span key={tu.id} className="bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] md:text-xs font-semibold px-2 py-1 rounded-md flex items-center gap-1.5">
+                              <User className="w-3 h-3" /> @{getTagHandle(tu)}
+                              {renderUserStatusBadge(tu)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  
+
                   <div className="w-full lg:w-[450px] shrink-0 flex flex-col h-[500px] lg:h-[600px] bg-slate-50/50">
                     <div className="p-3 md:p-4 border-b border-slate-100 bg-slate-50 shrink-0">
                       <h3 className="text-sm font-bold flex items-center gap-2 text-slate-800">
                         <MessageSquare className="w-4 h-4 text-indigo-500" /> Discussion Thread
                       </h3>
                     </div>
-                    
+
                     <div className="flex-1 overflow-y-auto p-4 space-y-4">
                       {project.comments?.length === 0 ? (
                         <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-2">
@@ -814,18 +913,20 @@ export default function ProjectDetail() {
                           const isMe = comment.user?.email === localStorage.getItem('email') || comment.user?.id?.toString() === localStorage.getItem('userId')
                           return (
                             <div key={comment.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                              <span className="text-[9px] md:text-[10px] font-semibold text-slate-400 mb-1 px-1">
-                                {getDisplayName(comment.user)} • {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </span>
-                              
+                              <div className="text-[9px] md:text-[10px] font-semibold text-slate-400 mb-1 px-1 flex items-center gap-1.5 flex-wrap">
+                                <span>{getDisplayName(comment.user)}</span>
+                                {renderUserStatusBadge(comment.user)}
+                                <span>• {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                              </div>
+
                               <div className={`px-3 md:px-4 py-2 md:py-2.5 rounded-2xl max-w-[85%] text-xs md:text-sm shadow-sm flex flex-col gap-2 ${
                                 isMe ? 'bg-indigo-600 text-white rounded-tr-none' : 'bg-white border border-slate-200 text-slate-700 rounded-tl-none'
                               }`}>
                                 {comment.message && <span className="whitespace-pre-wrap leading-relaxed">{comment.message}</span>}
-                                
+
                                 {comment.fileUrl && (
                                   <a href={`${comment.fileUrl}`} target="_blank" rel="noopener noreferrer" className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                      isMe ? 'bg-indigo-700 hover:bg-indigo-800 text-white' : 'bg-slate-100 hover:bg-slate-200 text-indigo-700'
+                                    isMe ? 'bg-indigo-700 hover:bg-indigo-800 text-white' : 'bg-slate-100 hover:bg-slate-200 text-indigo-700'
                                   }`}>
                                     <FileText className="w-4 h-4 shrink-0" />
                                     <span className="truncate max-w-[150px]">{comment.fileName}</span>
@@ -847,24 +948,24 @@ export default function ProjectDetail() {
                           <button onClick={() => setSelectedFile(null)} className="hover:bg-indigo-100 p-1 rounded transition-colors shrink-0"><X className="w-3 h-3" /></button>
                         </div>
                       )}
-                      
+
                       <form onSubmit={handlePostComment} className="flex gap-2 relative">
                         <input type="file" className="hidden" ref={fileInputRef} onChange={(e) => setSelectedFile(e.target.files ? e.target.files[0] : null)} />
-                        
+
                         <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()} className="h-[44px] w-[44px] shrink-0 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border-slate-200 p-0 rounded-xl">
                           <Paperclip className="w-5 h-5" />
                         </Button>
-                        
-                        <Textarea 
+
+                        <Textarea
                           value={newMessage}
                           onChange={(e) => setNewMessage(e.target.value)}
                           placeholder="Type an update..."
                           className="min-h-[44px] h-[44px] max-h-[120px] resize-none text-sm py-3 rounded-xl border-slate-200 focus-visible:ring-indigo-500 pr-12"
                           onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handlePostComment(e); }
+                            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handlePostComment(e) }
                           }}
                         />
-                        
+
                         <Button type="submit" disabled={!newMessage.trim() && !selectedFile} className="absolute right-1 bottom-1 h-[36px] w-[36px] bg-indigo-600 hover:bg-indigo-700 text-white p-0 flex items-center justify-center rounded-lg transition-all disabled:opacity-50 disabled:bg-slate-300">
                           <Send className="w-4 h-4 ml-0.5" />
                         </Button>
@@ -876,7 +977,7 @@ export default function ProjectDetail() {
 
               {activeTab === "quotes" && (
                 <div className="p-4 md:p-6 bg-slate-50/50 min-h-[400px]">
-                  
+
                   <div className="bg-white p-4 rounded-xl border border-slate-200 mb-6 shadow-sm space-y-3">
                     <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                       <div>
@@ -892,8 +993,8 @@ export default function ProjectDetail() {
                             + Add Quote
                           </Button>
                         )}
-                        <Button 
-                          onClick={handleCompareQuotes} 
+                        <Button
+                          onClick={handleCompareQuotes}
                           disabled={isComparing || (project.quotes && project.quotes.length < 2)}
                           className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs h-9 font-semibold shrink-0"
                         >
@@ -917,10 +1018,10 @@ export default function ProjectDetail() {
 
                       <div className="md:col-span-2 space-y-1">
                         <Label className="text-[11px] text-slate-500 font-semibold uppercase">Custom Audit Prompt / Instructions (Optional)</Label>
-                        <Input 
-                          placeholder="e.g., Verify if GST is extra, compare switch port capacity, highlight warranty differences..." 
-                          value={customPrompt} 
-                          onChange={(e) => setCustomPrompt(e.target.value)} 
+                        <Input
+                          placeholder="e.g., Verify if GST is extra, compare switch port capacity, highlight warranty differences..."
+                          value={customPrompt}
+                          onChange={(e) => setCustomPrompt(e.target.value)}
                           className="h-9 text-xs bg-slate-50"
                         />
                       </div>
@@ -933,7 +1034,7 @@ export default function ProjectDetail() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {project.quotes?.map((quote: any) => (
                         <div key={quote.id} className={`p-4 rounded-xl border-2 transition-all flex flex-col ${quote.isFinalized ? 'border-emerald-500 bg-emerald-50 shadow-md ring-4 ring-emerald-500/10' : 'border-slate-200 bg-white hover:border-indigo-300'}`}>
-                          
+
                           <div className="flex justify-between items-start gap-4 mb-4">
                             <div className="flex-1">
                               <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -944,16 +1045,19 @@ export default function ProjectDetail() {
                             </div>
                             <div className="text-right shrink-0">
                               <p className={`text-xl md:text-2xl font-bold ${quote.isFinalized ? 'text-emerald-700' : 'text-slate-900'}`}>{quote.amount.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })}</p>
-                              <p className="text-[10px] md:text-xs text-slate-400 mt-1">By {getDisplayName(quote.uploadedBy)}</p>
+                              <div className="text-[10px] md:text-xs text-slate-400 mt-1 flex items-center justify-end gap-1.5 flex-wrap">
+                                <span>By {getDisplayName(quote.uploadedBy)}</span>
+                                {renderUserStatusBadge(quote.uploadedBy)}
+                              </div>
                             </div>
                           </div>
-                          
+
                           {quote.isFinalized && (
                             <div className="mb-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white uppercase tracking-wider w-fit">
                               <CheckCircle className="w-3.5 h-3.5" /> Finalized Winner
                             </div>
                           )}
-                          
+
                           <div className="mt-auto pt-4 border-t border-slate-200/60 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
                             {quote.fileUrl ? (
                               <a href={`${quote.fileUrl}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center sm:justify-start gap-2 text-xs md:text-sm font-medium text-blue-600 hover:text-blue-800 transition-colors bg-blue-50 sm:bg-transparent p-2 sm:p-0 rounded-md">
@@ -962,13 +1066,12 @@ export default function ProjectDetail() {
                             ) : <div className="hidden sm:block"></div>}
 
                             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto mt-2 sm:mt-0 justify-end">
-                              {/* Edit & Delete Buttons Explicitly Included */}
                               {canEditQuote && !quote.isFinalized && !isCompleted && (
                                 <Button variant="outline" size="icon" onClick={() => openEditQuoteModal(quote)} className="h-8 w-8 text-indigo-600 hover:text-indigo-800 border-indigo-200 hover:bg-indigo-50">
                                   <Edit className="w-3.5 h-3.5" />
                                 </Button>
                               )}
-                              
+
                               {canDeleteQuote && !quote.isFinalized && !isCompleted && (
                                 <Button variant="outline" size="icon" onClick={() => handleDeleteQuote(quote.id)} className="h-8 w-8 text-red-600 hover:text-red-800 border-red-200 hover:bg-red-50">
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1001,7 +1104,7 @@ export default function ProjectDetail() {
             <div className="space-y-2"><Label>Vendor Name *</Label><Input required value={quoteVendor} onChange={(e) => setQuoteVendor(e.target.value)} /></div>
             <div className="space-y-2"><Label>Total Amount (₹) *</Label><Input type="number" required value={quoteAmount} onChange={(e) => setQuoteAmount(e.target.value)} /></div>
             <div className="space-y-2"><Label>Details / Notes</Label><Textarea value={quoteDesc} onChange={(e) => setQuoteDesc(e.target.value)} className="h-20" /></div>
-            
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2"><Label>Revised Quote?</Label>
                 <Select value={isRevised} onValueChange={setIsRevised}>
@@ -1016,7 +1119,7 @@ export default function ProjectDetail() {
                 <input type="file" ref={quoteFileRef} className="text-xs file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 w-full" onChange={(e) => setQuoteFile(e.target.files ? e.target.files[0] : null)} />
               </div>
             </div>
-            
+
             <Button type="submit" className="w-full bg-indigo-600 text-white hover:bg-indigo-700 mt-2">{editQuoteId ? "Update Quote" : "Upload Quote"}</Button>
           </form>
         </DialogContent>
@@ -1064,18 +1167,22 @@ export default function ProjectDetail() {
                 <SelectContent className="bg-white">
                   {users.map(u => (
                     <SelectItem key={u.id} value={u.id.toString()}>
-                      {getDisplayName(u)} {u.property ? `(${u.property.code})` : '(Global)'}
+                      {getDisplayName(u)} {u.username ? `(@${u.username})` : ""} {u.property ? `(${u.property.code})` : '(Global)'}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               {editTaggedUserIds.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-2">
-                  {editTaggedUserIds.map(id => {
-                    const u = users.find(x => x.id.toString() === id)
+                  {editTaggedUserIds.map(tagId => {
+                    const u =
+                      users.find(x => x.id.toString() === tagId) ||
+                      project.taggedUsers?.find((x: any) => x.id.toString() === tagId)
                     return (
-                      <span key={id} className="bg-indigo-50 text-indigo-700 text-[10px] md:text-xs px-2 py-1 rounded-md flex items-center border border-indigo-100">
-                        @{getDisplayName(u)} <X className="w-3 h-3 ml-1 cursor-pointer hover:text-red-500" onClick={() => setEditTaggedUserIds(editTaggedUserIds.filter(x => x !== id))} />
+                      <span key={tagId} className="bg-indigo-50 text-indigo-700 text-[10px] md:text-xs px-2 py-1 rounded-md flex items-center gap-1 border border-indigo-100">
+                        @{getTagHandle(u)}
+                        {u && renderUserStatusBadge(u)}
+                        <X className="w-3 h-3 ml-1 cursor-pointer hover:text-red-500" onClick={() => setEditTaggedUserIds(editTaggedUserIds.filter(x => x !== tagId))} />
                       </span>
                     )
                   })}
@@ -1112,7 +1219,7 @@ export default function ProjectDetail() {
 
           {comparisonData && (
             <div className="flex-1 overflow-y-auto space-y-6 mt-4 pr-1">
-              
+
               {comparisonData.recommendedVendor && (
                 <div className="p-3.5 bg-indigo-50/80 border border-indigo-200 rounded-xl text-xs md:text-sm text-indigo-900 flex items-start gap-2">
                   <CheckCircle className="w-4 h-4 text-indigo-600 mt-0.5 shrink-0" />

@@ -1,6 +1,24 @@
 import { useState, useEffect, useRef } from "react"
 import { useParams, Link, useNavigate } from "react-router-dom"
-import { Paperclip, Send, X, FileText, Trash2, Edit, Bell, LogOut, CheckCircle2, Menu, ArrowLeft, Clock, User, Tag, LayoutDashboard, AlertCircle, MessageSquare } from "lucide-react"
+import {
+  Paperclip,
+  Send,
+  X,
+  FileText,
+  Trash2,
+  Edit,
+  Bell,
+  LogOut,
+  CheckCircle2,
+  Menu,
+  ArrowLeft,
+  Clock,
+  User,
+  Tag,
+  LayoutDashboard,
+  AlertCircle,
+  MessageSquare
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -8,21 +26,31 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger
+} from "@/components/ui/alert-dialog"
 
 export default function TicketDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  
+
   const [ticket, setTicket] = useState<any>(null)
   const [newMessage, setNewMessage] = useState("")
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [users, setUsers] = useState<any[]>([]) 
+  const [users, setUsers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  
+
   const fileInputRef = useRef<HTMLInputElement>(null)
   const commentsEndRef = useRef<HTMLDivElement>(null)
-  
+
   const userRole = localStorage.getItem('role') || 'User'
   const isAdmin = userRole === 'Admin' || userRole === 'Super_Admin'
 
@@ -35,7 +63,7 @@ export default function TicketDetail() {
   // --- Edit Ticket State ---
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editTitle, setEditTitle] = useState("")
-  const [editDescription, setEditDescription] = useState("") 
+  const [editDescription, setEditDescription] = useState("")
   const [editCategory, setEditCategory] = useState("")
   const [editPriority, setEditPriority] = useState("")
   const [editTaggedUserIds, setEditTaggedUserIds] = useState<string[]>([])
@@ -52,9 +80,9 @@ export default function TicketDetail() {
     const token = localStorage.getItem('token')
     if (!token) {
       navigate('/login')
-      return 
+      return
     }
-    
+
     const headers = { 'Authorization': `Bearer ${token}` }
 
     fetch('/api/settings', { headers }).then(res => res.json()).then(data => setAppSettings(data)).catch(err => console.error(err))
@@ -78,12 +106,12 @@ export default function TicketDetail() {
         if (response.ok) {
           const data = await response.json()
           const currentUnread = data.filter((n: any) => !n.isRead).length
-          
+
           if (prevUnreadCount.current !== null && currentUnread > prevUnreadCount.current) {
             const audio = new Audio('/notification.mp3')
             audio.play().catch(err => console.log("Autoplay policy blocked audio:", err))
           }
-          
+
           prevUnreadCount.current = currentUnread
           setNotifications(data)
         }
@@ -92,7 +120,7 @@ export default function TicketDetail() {
 
     fetchTicketData()
     fetchNotifications()
-    
+
     const intervalId = setInterval(fetchNotifications, 15000)
     return () => clearInterval(intervalId)
   }, [id, navigate])
@@ -113,7 +141,7 @@ export default function TicketDetail() {
   }
 
   const clearNotification = async (e: React.MouseEvent, notifId: number) => {
-    e.stopPropagation() 
+    e.stopPropagation()
     try {
       await fetch(`/api/notifications/${notifId}`, {
         method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
@@ -160,7 +188,7 @@ export default function TicketDetail() {
     try {
       const response = await fetch(`/api/requests/${id}/status`, {
         method: 'PATCH',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         },
@@ -184,13 +212,13 @@ export default function TicketDetail() {
 
   const openEditModal = () => {
     setEditTitle(ticket.title)
-    setEditDescription(ticket.description || "") 
+    setEditDescription(ticket.description || "")
     setEditCategory(ticket.category)
     setEditPriority(ticket.priority)
     if (ticket.taggedUsers) {
-        setEditTaggedUserIds(ticket.taggedUsers.map((tu: any) => tu.id.toString()))
+      setEditTaggedUserIds(ticket.taggedUsers.map((tu: any) => tu.id.toString()))
     } else {
-        setEditTaggedUserIds([])
+      setEditTaggedUserIds([])
     }
     setIsEditOpen(true)
   }
@@ -202,31 +230,60 @@ export default function TicketDetail() {
     try {
       const response = await fetch(`/api/requests/${id}`, {
         method: 'PUT',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         },
-        body: JSON.stringify({ 
-            title: editTitle, 
-            description: editDescription, 
-            category: editCategory, 
-            priority: editPriority, 
-            taggedUserIds: editTaggedUserIds
-        }), 
+        body: JSON.stringify({
+          title: editTitle,
+          description: editDescription,
+          category: editCategory,
+          priority: editPriority,
+          taggedUserIds: editTaggedUserIds
+        }),
       })
 
       if (response.ok) {
         const updatedTicket = await response.json()
-        setTicket(updatedTicket) 
+        setTicket((prev: any) => ({ ...prev, ...updatedTicket, comments: prev?.comments || [] }))
         setIsEditOpen(false)
       }
     } catch (error) { alert("Network Error") }
   }
 
+  // --- User Name & Resigned / Removed Status Helpers ---
   const getDisplayName = (u: any) => {
-    if (!u) return "Unknown"
+    if (!u) return "Unknown User"
     if (u.firstName || u.lastName) return `${u.firstName || ''} ${u.lastName || ''}`.trim()
-    return u.email?.split('@')[0] || "Unknown"
+    const rawUsername = u.username ? u.username.split('__removed_')[0] : ""
+    if (rawUsername) return rawUsername
+    const cleanEmail = (u.email || "").split('__removed_')[0]
+    return cleanEmail.split('@')[0] || "Unknown User"
+  }
+
+  const getTagHandle = (u: any) => {
+    if (!u) return "unknown"
+    if (u.username) return u.username.split('__removed_')[0]
+    if (u.firstName) return u.firstName
+    return (u.email || "").split('__removed_')[0].split('@')[0] || "unknown"
+  }
+
+  const renderUserStatusBadge = (u: any) => {
+    if (!u || u.status === 'Removed') {
+      return (
+        <span className="px-1.5 py-0.5 text-[9px] md:text-[10px] font-bold rounded bg-red-50 text-red-700 border border-red-200 whitespace-nowrap">
+          User Removed
+        </span>
+      )
+    }
+    if (u.status === 'Inactive') {
+      return (
+        <span className="px-1.5 py-0.5 text-[9px] md:text-[10px] font-bold rounded bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+          Resigned
+        </span>
+      )
+    }
+    return null
   }
 
   const unreadCount = notifications.filter(n => !n.isRead).length
@@ -236,14 +293,14 @@ export default function TicketDetail() {
 
   return (
     <div className="flex flex-col h-screen bg-slate-100">
-      
+
       {/* MOBILE-OPTIMIZED TOP RIBBON */}
       <header className="h-16 bg-slate-900 text-white flex items-center justify-between px-4 md:px-6 shrink-0 shadow-md relative z-30">
         <div className="flex items-center gap-3">
           <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-slate-300 hover:text-white focus:outline-none">
             <Menu className="w-6 h-6" />
           </button>
-          
+
           {appSettings.logoUrl && (
             <img src={`${appSettings.logoUrl}`} alt="Logo" className="h-8 md:h-10 w-auto bg-white/10 rounded p-1 object-contain hidden sm:block" />
           )}
@@ -293,7 +350,7 @@ export default function TicketDetail() {
               </div>
             )}
           </div>
-          
+
           <Button variant="outline" onClick={handleLogout} className="border-slate-700 bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 h-9 hidden md:flex">
             <LogOut className="w-4 h-4 mr-2" /> Sign Out
           </Button>
@@ -301,7 +358,7 @@ export default function TicketDetail() {
       </header>
 
       <div className="flex flex-1 overflow-hidden relative">
-        
+
         {/* MOBILE OVERLAY BACKDROP */}
         {isMobileMenuOpen && (
           <div className="fixed inset-0 bg-slate-900/60 z-40 md:hidden backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)} />
@@ -324,7 +381,7 @@ export default function TicketDetail() {
             <Link to="/resources" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/resources') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Resource Hub</Link>
             <Link to="/hotels" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/hotels') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Hotel Details</Link>
             <Link to="/contacts" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/contacts') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Directory</Link>
-            
+
             {(userRole === 'Admin' || userRole === 'Super_Admin') && (
               <>
                 <Link to="/users" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/users') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>User Management</Link>
@@ -332,7 +389,7 @@ export default function TicketDetail() {
                 <Link to="/reports" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/reports') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Reports & Exports</Link>
               </>
             )}
-            
+
             {userRole === 'Super_Admin' && (
               <Link to="/settings" onClick={() => setIsMobileMenuOpen(false)} className={`block mt-6 pt-4 border-t border-slate-700 ${window.location.pathname.includes('/settings') ? 'text-amber-400 font-bold' : 'text-amber-500 font-medium hover:text-amber-400'}`}>Super Admin Console</Link>
             )}
@@ -346,7 +403,7 @@ export default function TicketDetail() {
 
         {/* MAIN SPLIT CONTENT */}
         <main className="flex-1 p-4 md:p-8 overflow-y-auto overflow-x-hidden w-full flex flex-col lg:flex-row gap-6">
-          
+
           {/* TICKET DETAILS COLUMN */}
           <div className="flex-1 space-y-6">
             <div>
@@ -358,7 +415,7 @@ export default function TicketDetail() {
                   <span className="text-slate-400 mr-2">#{ticket.ticketNum}</span>
                   {ticket.title}
                 </h1>
-                
+
                 <div className="flex items-center gap-2 shrink-0">
                   {isAdmin ? (
                     <>
@@ -374,11 +431,11 @@ export default function TicketDetail() {
                           <SelectItem value="Closed">Closed</SelectItem>
                         </SelectContent>
                       </Select>
-                      
+
                       <Button variant="outline" size="icon" onClick={openEditModal} className="h-9 w-9 text-blue-600 hover:text-blue-800 border-slate-300">
                         <Edit className="w-4 h-4" />
                       </Button>
-                      
+
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
                           <Button variant="outline" size="icon" className="h-9 w-9 text-red-600 hover:text-red-800 border-slate-300">
@@ -413,8 +470,8 @@ export default function TicketDetail() {
                   <div className="space-y-1">
                     <div className="text-[10px] md:text-xs text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Priority</div>
                     <div className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] md:text-xs font-bold ${
-                      ticket.priority === 'High' ? 'bg-red-100 text-red-700' : 
-                      ticket.priority === 'Medium' ? 'bg-amber-100 text-amber-700' : 
+                      ticket.priority === 'High' ? 'bg-red-100 text-red-700' :
+                      ticket.priority === 'Medium' ? 'bg-amber-100 text-amber-700' :
                       'bg-emerald-100 text-emerald-700'
                     }`}>
                       {ticket.priority}
@@ -426,7 +483,10 @@ export default function TicketDetail() {
                   </div>
                   <div className="space-y-1">
                     <div className="text-[10px] md:text-xs text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1"><User className="w-3 h-3" /> Requester</div>
-                    <div className="text-xs md:text-sm font-semibold text-slate-700 truncate">{getDisplayName(ticket.user)}</div>
+                    <div className="text-xs md:text-sm font-semibold text-slate-700 flex items-center gap-1.5 flex-wrap">
+                      <span>{getDisplayName(ticket.user)}</span>
+                      {renderUserStatusBadge(ticket.user)}
+                    </div>
                   </div>
                   <div className="space-y-1">
                     <div className="text-[10px] md:text-xs text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1"><Clock className="w-3 h-3" /> Created</div>
@@ -449,7 +509,8 @@ export default function TicketDetail() {
                     <div className="flex flex-wrap gap-2">
                       {ticket.taggedUsers.map((tu: any) => (
                         <span key={tu.id} className="bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] md:text-xs font-semibold px-2 py-1 rounded-md flex items-center gap-1.5">
-                          <User className="w-3 h-3" /> @{tu.firstName || tu.email.split('@')[0]}
+                          <User className="w-3 h-3" /> @{getTagHandle(tu)}
+                          {renderUserStatusBadge(tu)}
                         </span>
                       ))}
                     </div>
@@ -468,7 +529,7 @@ export default function TicketDetail() {
                   Ticket Discussion
                 </CardTitle>
               </CardHeader>
-              
+
               <CardContent className="p-0 flex flex-col flex-1 overflow-hidden">
                 <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50">
                   {ticket.comments?.length === 0 ? (
@@ -478,30 +539,31 @@ export default function TicketDetail() {
                     </div>
                   ) : (
                     ticket.comments?.map((comment: any) => {
-                      // Modern Chat Bubble Logic
                       const isMe = comment.user?.email === localStorage.getItem('email') || comment.user?.id?.toString() === localStorage.getItem('userId')
 
                       return (
                         <div key={comment.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                          <span className="text-[9px] md:text-[10px] font-semibold text-slate-400 mb-1 px-1">
-                            {getDisplayName(comment.user)} • {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                          
+                          <div className="text-[9px] md:text-[10px] font-semibold text-slate-400 mb-1 px-1 flex items-center gap-1.5 flex-wrap">
+                            <span>{getDisplayName(comment.user)}</span>
+                            {renderUserStatusBadge(comment.user)}
+                            <span>• {new Date(comment.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          </div>
+
                           <div className={`px-3 md:px-4 py-2 md:py-2.5 rounded-2xl max-w-[85%] text-xs md:text-sm shadow-sm flex flex-col gap-2 ${
-                            isMe 
-                              ? 'bg-indigo-600 text-white rounded-tr-none' 
+                            isMe
+                              ? 'bg-indigo-600 text-white rounded-tr-none'
                               : 'bg-white border border-slate-200 text-slate-700 rounded-tl-none'
                           }`}>
                             {comment.message && <span className="whitespace-pre-wrap leading-relaxed">{comment.message}</span>}
-                            
+
                             {comment.fileUrl && (
-                              <a 
-                                href={`${comment.fileUrl}`} 
-                                target="_blank" 
+                              <a
+                                href={`${comment.fileUrl}`}
+                                target="_blank"
                                 rel="noopener noreferrer"
                                 className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                                  isMe 
-                                    ? 'bg-indigo-700 hover:bg-indigo-800 text-white' 
+                                  isMe
+                                    ? 'bg-indigo-700 hover:bg-indigo-800 text-white'
                                     : 'bg-slate-100 hover:bg-slate-200 text-indigo-700'
                                 }`}
                               >
@@ -526,25 +588,25 @@ export default function TicketDetail() {
                       <button onClick={() => setSelectedFile(null)} className="hover:bg-indigo-100 p-1 rounded transition-colors shrink-0"><X className="w-3 h-3" /></button>
                     </div>
                   )}
-                  
+
                   <form onSubmit={handlePostComment} className="flex gap-2 relative">
-                    <input 
-                      type="file" 
-                      className="hidden" 
-                      ref={fileInputRef} 
+                    <input
+                      type="file"
+                      className="hidden"
+                      ref={fileInputRef}
                       onChange={(e) => setSelectedFile(e.target.files ? e.target.files[0] : null)}
                     />
-                    
-                    <Button 
-                      type="button" 
-                      variant="outline" 
-                      onClick={() => fileInputRef.current?.click()} 
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => fileInputRef.current?.click()}
                       className="h-[44px] w-[44px] shrink-0 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 border-slate-200 p-0 rounded-xl"
                     >
                       <Paperclip className="w-5 h-5" />
                     </Button>
-                    
-                    <Textarea 
+
+                    <Textarea
                       value={newMessage}
                       onChange={(e) => setNewMessage(e.target.value)}
                       placeholder="Type a reply..."
@@ -556,10 +618,10 @@ export default function TicketDetail() {
                         }
                       }}
                     />
-                    
-                    <Button 
-                      type="submit" 
-                      disabled={!newMessage.trim() && !selectedFile} 
+
+                    <Button
+                      type="submit"
+                      disabled={!newMessage.trim() && !selectedFile}
                       className="absolute right-1 bottom-1 h-[36px] w-[36px] bg-indigo-600 hover:bg-indigo-700 text-white p-0 flex items-center justify-center rounded-lg transition-all disabled:opacity-50 disabled:bg-slate-300"
                     >
                       <Send className="w-4 h-4 ml-0.5" />
@@ -582,7 +644,7 @@ export default function TicketDetail() {
           </DialogHeader>
           <form onSubmit={handleEditSubmit} className="space-y-4 mt-2 md:mt-4 max-h-[70vh] overflow-y-auto pr-1">
             <div className="space-y-2"><Label>Title *</Label><Input required value={editTitle} onChange={(e) => setEditTitle(e.target.value)} /></div>
-            
+
             <div className="space-y-2">
               <Label>Description *</Label>
               <Textarea required className="min-h-[100px]" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} />
@@ -600,7 +662,7 @@ export default function TicketDetail() {
                   </SelectContent>
                 </Select>
               </div>
-              
+
               <div className="space-y-2"><Label>Priority *</Label>
                 <Select value={editPriority} onValueChange={setEditPriority}>
                   <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
@@ -622,27 +684,30 @@ export default function TicketDetail() {
                 <SelectContent className="bg-white">
                   {users.map(u => (
                     <SelectItem key={u.id} value={u.id.toString()}>
-                      {u.firstName || u.lastName ? `${u.firstName || ''} ${u.lastName || ''}`.trim() : u.email} {u.property ? `(${u.property.code})` : '(Global)'}
+                      {getDisplayName(u)} {u.username ? `(@${u.username})` : ""} {u.property ? `(${u.property.code})` : '(Global)'}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              
+
               {editTaggedUserIds.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-2">
-                  {editTaggedUserIds.map(id => {
-                    const u = users.find(x => x.id.toString() === id)
+                  {editTaggedUserIds.map(tagId => {
+                    const u =
+                      users.find(x => x.id.toString() === tagId) ||
+                      ticket.taggedUsers?.find((x: any) => x.id.toString() === tagId)
                     return (
-                      <span key={id} className="bg-indigo-50 text-indigo-700 text-[10px] md:text-xs px-2 py-1 rounded-md flex items-center border border-indigo-100">
-                        @{u?.firstName || u?.email?.split('@')[0]}
-                        <X className="w-3 h-3 ml-1 cursor-pointer hover:text-red-500" onClick={() => setEditTaggedUserIds(editTaggedUserIds.filter(x => x !== id))} />
+                      <span key={tagId} className="bg-indigo-50 text-indigo-700 text-[10px] md:text-xs px-2 py-1 rounded-md flex items-center gap-1 border border-indigo-100">
+                        @{getTagHandle(u)}
+                        {u && renderUserStatusBadge(u)}
+                        <X className="w-3 h-3 ml-1 cursor-pointer hover:text-red-500" onClick={() => setEditTaggedUserIds(editTaggedUserIds.filter(x => x !== tagId))} />
                       </span>
                     )
                   })}
                 </div>
               )}
             </div>
-            
+
             <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white mt-4">Save Changes</Button>
           </form>
         </DialogContent>

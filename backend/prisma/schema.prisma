@@ -8,6 +8,7 @@ datasource db {
 
 model User {
   id           Int       @id @default(autoincrement())
+  username     String?        @unique
   firstName    String?   
   lastName     String?   
   email        String    @unique
@@ -15,6 +16,10 @@ model User {
   role         String    @default("User")
   permissions  String?   @default("{}")
   phone        String?
+  status        String    @default("Active") // "Active" | "Inactive" | "Removed"
+  deactivatedAt DateTime?
+  deletedAt     DateTime?
+  
   propertyId   Int?      
   property     Property? @relation(fields: [propertyId], references: [id])
   // Project Relations

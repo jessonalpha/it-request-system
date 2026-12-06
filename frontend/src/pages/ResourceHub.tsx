@@ -674,17 +674,17 @@ export default function ResourceHub() {
               <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900/5 flex items-center justify-center">
                 {getPreviewType(previewResource.fileUrl) === "image" ? (
                   <img 
-                  src={`http://localhost:5000${previewResource.fileUrl}`} 
+                  src={previewResource.fileUrl} 
                   alt={previewResource.title} 
                   className="max-h-[55vh] w-auto object-contain mx-auto p-2" 
                   />
                 ) : getPreviewType(previewResource.fileUrl) === "pdf" ? (
                 <iframe 
-                src={`http://localhost:5000${previewResource.fileUrl}`} 
+                src={previewResource.fileUrl} 
                 title={previewResource.title} 
                 className="w-full h-[60vh] bg-white border-0" 
                 />
-              ) : (
+              ): (
                   <div className="py-12 px-6 text-center">
                     {React.createElement(getFileIcon(previewResource.fileUrl).icon, { className: "w-12 h-12 text-slate-400 mx-auto mb-3" })}
                     <p className="text-sm font-semibold text-slate-700">{previewResource.fileName}</p>
@@ -725,8 +725,10 @@ export default function ResourceHub() {
 
                 <a 
                   href={previewResource.fileUrl} 
+                  download 
                   target="_blank" 
                   rel="noreferrer"
+                  className="flex-1 min-w-[140px]"
                 >
                   <Button variant="outline" className="h-11 rounded-2xl border-slate-200 text-slate-700 font-semibold">
                     <ExternalLink className="w-4 h-4 mr-2" /> Open Tab
