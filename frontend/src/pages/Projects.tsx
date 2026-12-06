@@ -66,16 +66,16 @@ export default function Projects() {
 
     const headers = { 'Authorization': `Bearer ${token}` }
 
-    fetch('http://localhost:5000/api/users/me/permissions', { headers })
+    fetch('/api/users/me/permissions', { headers })
       .then(res => res.ok ? res.json() : { permissions: {} })
       .then((data: any) => setMyPermissions(data.permissions || {}))
       .catch(() => setMyPermissions({}))
 
-    fetch('http://localhost:5000/api/settings', { headers }).then(res => res.json()).then((data: any) => setAppSettings(data)).catch(() => {})
-    fetch('http://localhost:5000/api/properties', { headers }).then(res => res.ok && res.json()).then((data: any) => data && setProperties(data)).catch(() => {})
-    fetch(`http://localhost:5000/api/users?propertyFilter=${activeProperty}`, { headers }).then(res => res.ok && res.json()).then((data: any) => data && setUsers(data)).catch(() => {})
+    fetch('/api/settings', { headers }).then(res => res.json()).then((data: any) => setAppSettings(data)).catch(() => {})
+    fetch('/api/properties', { headers }).then(res => res.ok && res.json()).then((data: any) => data && setProperties(data)).catch(() => {})
+    fetch(`/api/users?propertyFilter=${activeProperty}`, { headers }).then(res => res.ok && res.json()).then((data: any) => data && setUsers(data)).catch(() => {})
 
-    fetch('http://localhost:5000/api/my-properties', { headers })
+    fetch('/api/my-properties', { headers })
       .then(res => res.ok ? res.json() : { properties: [], role: 'User' })
       .then((data: any) => {
         setAllowedProperties(data.properties || [])
@@ -88,7 +88,7 @@ export default function Projects() {
 
     const fetchProjects = async () => {
       try {
-        const response = await fetch(`http://localhost:5000/api/projects?propertyFilter=${activeProperty}`, { headers })
+        const response = await fetch(`/api/projects?propertyFilter=${activeProperty}`, { headers })
         if (response.status === 401 || response.status === 403) return handleLogout()
         if (response.ok) setProjects(await response.json())
       } catch (error) {
@@ -100,7 +100,7 @@ export default function Projects() {
 
     const fetchNotifications = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/notifications', { headers })
+        const response = await fetch('/api/notifications', { headers })
         if (response.ok) {
           const data = await response.json()
           const currentUnread = data.filter((n: any) => !n.isRead).length
@@ -130,7 +130,7 @@ export default function Projects() {
 
   const markAsRead = async (id: number) => {
     try {
-      await fetch(`http://localhost:5000/api/notifications/${id}/read`, {
+      await fetch(`/api/notifications/${id}/read`, {
         method: 'PATCH',
         headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
       })
@@ -141,7 +141,7 @@ export default function Projects() {
   const clearNotification = async (e: React.MouseEvent, id: number) => {
     e.stopPropagation() 
     try {
-      await fetch(`http://localhost:5000/api/notifications/${id}`, {
+      await fetch(`/api/notifications/${id}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
       })
@@ -151,7 +151,7 @@ export default function Projects() {
 
   const clearAllNotifications = async () => {
     try {
-      await fetch(`http://localhost:5000/api/notifications`, {
+      await fetch(`/api/notifications`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
       })
@@ -175,7 +175,7 @@ export default function Projects() {
     if (!title || !description || !priority) return alert("Please fill out all required fields!")
 
     try {
-      const response = await fetch('http://localhost:5000/api/projects', {
+      const response = await fetch('/api/projects', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -228,7 +228,7 @@ export default function Projects() {
           </button>
           
           {appSettings.logoUrl && (
-            <img src={`http://localhost:5000${appSettings.logoUrl}`} alt="Logo" className="h-8 md:h-10 w-auto rounded p-1 object-contain hidden sm:block" />
+            <img src={`${appSettings.logoUrl}`} alt="Logo" className="h-8 md:h-10 w-auto rounded p-1 object-contain hidden sm:block" />
           )}
           <h1 className="text-lg md:text-xl font-bold tracking-tight truncate max-w-[140px] md:max-w-none">{appSettings.companyName}</h1>
         </div>

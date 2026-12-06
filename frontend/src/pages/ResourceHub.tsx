@@ -714,7 +714,7 @@ export default function ResourceHub() {
 
               <div className="flex flex-wrap sm:flex-nowrap gap-3 pt-1">
                 <a 
-                href={`http://localhost:5000${previewResource.fileUrl}`} 
+                href={`${previewResource.fileUrl}`} 
                 target="_blank" 
                 rel="noreferrer"
                 >
