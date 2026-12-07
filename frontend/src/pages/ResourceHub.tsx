@@ -269,6 +269,30 @@ export default function ResourceHub() {
     }
   }
 
+  const handleDownload = async (fileUrl: string, fileName: string) => {
+    try {
+      const response = await fetch(fileUrl)
+      if (!response.ok) throw new Error("Download failed")
+      const blob = await response.blob()
+      const blobUrl = window.URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = blobUrl
+      link.download = fileName || "download"
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(blobUrl)
+    } catch (error) {
+      console.error("Download error:", error)
+      const link = document.createElement("a")
+      link.href = fileUrl
+      link.download = fileName || "download"
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    }
+  }
+
   const copyToClipboard = (url: string, id: number) => {
     const fullUrl = `${window.location.origin}${url}`
     navigator.clipboard.writeText(fullUrl)
@@ -615,15 +639,20 @@ export default function ResourceHub() {
                           <TableCell className="px-5 py-3 text-xs text-slate-500">{new Date(res.createdAt).toLocaleDateString()}</TableCell>
                           <TableCell className="px-5 py-3 text-right">
                             <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                              <a href={`${res.fileUrl}`} download target="_blank" rel="noreferrer" className="p-2 hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors">
+                              <button
+                                type="button"
+                                onClick={() => handleDownload(res.fileUrl, res.fileName)}
+                                className="p-2 hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 rounded-lg transition-colors"
+                                title="Download Resource"
+                              >
                                 <Download className="w-4 h-4" />
-                              </a>
+                              </button>
                               {isAdmin && (
                                 <>
-                                  <button onClick={() => openEditModal(res)} className="p-2 hover:bg-amber-50 text-slate-400 hover:text-amber-600 rounded-lg transition-colors" title="Edit Resource">
+                                  <button type="button" onClick={() => openEditModal(res)} className="p-2 hover:bg-amber-50 text-slate-400 hover:text-amber-600 rounded-lg transition-colors" title="Edit Resource">
                                     <Pencil className="w-4 h-4" />
                                   </button>
-                                  <button onClick={() => handleDelete(res.id)} className="p-2 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-lg transition-colors" title="Delete Resource">
+                                  <button type="button" onClick={() => handleDelete(res.id)} className="p-2 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-lg transition-colors" title="Delete Resource">
                                     <Trash2 className="w-4 h-4" />
                                   </button>
                                 </>
@@ -674,17 +703,17 @@ export default function ResourceHub() {
               <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-900/5 flex items-center justify-center">
                 {getPreviewType(previewResource.fileUrl) === "image" ? (
                   <img 
-                  src={previewResource.fileUrl} 
-                  alt={previewResource.title} 
-                  className="max-h-[55vh] w-auto object-contain mx-auto p-2" 
+                    src={previewResource.fileUrl} 
+                    alt={previewResource.title} 
+                    className="max-h-[55vh] w-auto object-contain mx-auto p-2" 
                   />
                 ) : getPreviewType(previewResource.fileUrl) === "pdf" ? (
-                <iframe 
-                src={previewResource.fileUrl} 
-                title={previewResource.title} 
-                className="w-full h-[60vh] bg-white border-0" 
-                />
-              ): (
+                  <iframe 
+                    src={previewResource.fileUrl} 
+                    title={previewResource.title} 
+                    className="w-full h-[60vh] bg-white border-0" 
+                  />
+                ) : (
                   <div className="py-12 px-6 text-center">
                     {React.createElement(getFileIcon(previewResource.fileUrl).icon, { className: "w-12 h-12 text-slate-400 mx-auto mb-3" })}
                     <p className="text-sm font-semibold text-slate-700">{previewResource.fileName}</p>
@@ -713,29 +742,30 @@ export default function ResourceHub() {
               </div>
 
               <div className="flex flex-wrap sm:flex-nowrap gap-3 pt-1">
-                <a 
-                href={`${previewResource.fileUrl}`} 
-                target="_blank" 
-                rel="noreferrer"
+                <Button
+                  type="button"
+                  onClick={() => handleDownload(previewResource.fileUrl, previewResource.fileName)}
+                  className="flex-1 min-w-[140px] bg-indigo-600 hover:bg-indigo-700 text-white h-11 rounded-2xl font-bold shadow-lg shadow-indigo-600/20"
                 >
-                  <Button className="w-full bg-indigo-600 hover:bg-indigo-700 text-white h-11 rounded-2xl font-bold shadow-lg shadow-indigo-600/20">
-                    <Download className="w-4 h-4 mr-2" /> Download
-                  </Button>
-                </a>
+                  <Download className="w-4 h-4 mr-2" /> Download
+                </Button>
 
                 <a 
                   href={previewResource.fileUrl} 
-                  download 
                   target="_blank" 
-                  rel="noreferrer"
-                  className="flex-1 min-w-[140px]"
+                  rel="noopener noreferrer"
                 >
-                  <Button variant="outline" className="h-11 rounded-2xl border-slate-200 text-slate-700 font-semibold">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 rounded-2xl border-slate-200 text-slate-700 font-semibold"
+                  >
                     <ExternalLink className="w-4 h-4 mr-2" /> Open Tab
                   </Button>
                 </a>
 
                 <Button 
+                  type="button"
                   variant="outline" 
                   onClick={() => copyToClipboard(previewResource.fileUrl, previewResource.id)}
                   className="h-11 rounded-2xl border-slate-200 text-slate-700 font-semibold"
@@ -746,6 +776,7 @@ export default function ResourceHub() {
 
                 {isAdmin && (
                   <Button 
+                    type="button"
                     variant="outline" 
                     onClick={() => handleDelete(previewResource.id)} 
                     className="h-11 rounded-2xl border-red-200 text-red-600 hover:bg-red-50"
