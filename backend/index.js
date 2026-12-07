@@ -37,6 +37,7 @@ app.use(cors({
 
 // File Upload Configuration (Updated to match your prisma/uploads folder)
 const uploadDir = path.join(__dirname, 'prisma/uploads');
+const legacyUploadDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 const storage = multer.diskStorage({
@@ -45,8 +46,15 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
-// NGINX FIX: Expose the folder explicitly under the /api/ routing block
-app.use('/api/uploads', express.static(path.join(__dirname, 'prisma/uploads')));
+// NGINX FIX: Expose the folder explicitly under the /api/ routing block (with legacy fallback)
+app.use('/api/uploads', express.static(uploadDir));
+app.use('/api/uploads', express.static(legacyUploadDir));
+app.use('/uploads', express.static(uploadDir));
+app.use('/uploads', express.static(legacyUploadDir));
+
+// Auto-prefix legacy "/uploads/..." database URLs to "/api/uploads/..."
+const normalizeUploadUrl = (url) =>
+    url && url.startsWith('/uploads/') ? `/api${url}` : url;
 
 // ==========================================
 // JWT PROTECTION MIDDLEWARE
@@ -129,12 +137,12 @@ app.post('/api/auth/login', async (req, res) => {
             maxAge: 3600000
         });
 
-        res.json({ 
-            message: "Logged in successfully", 
+        res.json({
+            message: "Logged in successfully",
             token, role: user.role,
             userId: user.id,
             email: user.email,
-            username: user.username 
+            username: user.username
         });
     } catch (error) {
         console.error("BACKEND CRASH:", error);
@@ -216,7 +224,7 @@ app.get('/api/settings', async (req, res) => {
     try {
         let settings = await prisma.tenant_Settings.findUnique({ where: { id: 1 } });
         if (!settings) settings = await prisma.tenant_Settings.create({ data: { id: 1 } });
-        res.json(settings);
+        res.json({ ...settings, logoUrl: normalizeUploadUrl(settings.logoUrl) });
     } catch (error) {
         res.status(500).json({ error: "Failed to fetch settings" });
     }
@@ -233,7 +241,7 @@ app.put('/api/settings', requireAuth, upload.single('logo'), async (req, res) =>
         const updatedSettings = await prisma.tenant_Settings.update({
             where: { id: 1 }, data: updateData
         });
-        res.json(updatedSettings);
+        res.json({ ...updatedSettings, logoUrl: normalizeUploadUrl(updatedSettings.logoUrl) });
     } catch (error) {
         res.status(500).json({ error: "Failed to update settings" });
     }
@@ -822,7 +830,10 @@ app.get('/api/requests/:id', requireAuth, async (req, res) => {
             }
         });
         if (!request) return res.status(404).json({ error: "Ticket not found" });
-        res.json(request);
+        res.json({
+            ...request,
+            comments: request.comments.map(c => ({ ...c, fileUrl: normalizeUploadUrl(c.fileUrl) }))
+        });
     } catch (error) {
         res.status(500).json({ error: "Failed to fetch ticket details" });
     }
@@ -1090,7 +1101,11 @@ app.get('/api/projects/:id', requireAuth, async (req, res) => {
             }
         });
         if (!project) return res.status(404).json({ error: "Project not found" });
-        res.json(project);
+        res.json({
+            ...project,
+            quotes: project.quotes.map(q => ({ ...q, fileUrl: normalizeUploadUrl(q.fileUrl) })),
+            comments: project.comments.map(c => ({ ...c, fileUrl: normalizeUploadUrl(c.fileUrl) }))
+        });
     } catch (error) {
         res.status(500).json({ error: "Failed to fetch project details" });
     }
@@ -1182,7 +1197,7 @@ app.put('/api/projects/:id/quotes/:quoteId', requireAuth, upload.single('documen
                 uploadedBy: { select: { firstName: true, lastName: true, email: true, username: true, status: true } }
             }
         });
-        res.json(updatedQuote);
+        res.json({ ...updatedQuote, fileUrl: normalizeUploadUrl(updatedQuote.fileUrl) });
     } catch (error) {
         console.error("Quote Update Error:", error);
         res.status(500).json({ error: "Failed to update quote" });
@@ -1332,8 +1347,10 @@ Attached PDFs:`
             });
 
             if (quote.fileUrl && quote.fileUrl.toLowerCase().endsWith('.pdf')) {
-                const localPath = quote.fileUrl.replace('/api/', '');
-                const filePath = path.join(__dirname, localPath);
+                const fileName = path.basename(quote.fileUrl);
+                const primaryPath = path.join(uploadDir, fileName);
+                const fallbackPath = path.join(legacyUploadDir, fileName);
+                const filePath = fs.existsSync(primaryPath) ? primaryPath : fallbackPath;
 
                 if (fs.existsSync(filePath)) {
                     const pdfBase64 = Buffer.from(fs.readFileSync(filePath)).toString("base64");
@@ -1460,7 +1477,10 @@ app.get('/api/amcs/:id', requireAuth, async (req, res) => {
             include: { attachments: { orderBy: { uploadedAt: 'desc' } } }
         });
         if (!contract) return res.status(404).json({ error: "AMC not found" });
-        res.json(contract);
+        res.json({
+            ...contract,
+            attachments: contract.attachments.map(a => ({ ...a, fileUrl: normalizeUploadUrl(a.fileUrl) }))
+        });
     } catch (error) {
         res.status(500).json({ error: "Failed to fetch contract details" });
     }
@@ -1772,7 +1792,7 @@ app.get('/api/resources', requireAuth, async (req, res) => {
             },
             orderBy: { createdAt: 'desc' }
         });
-        res.json(resources);
+        res.json(resources.map(r => ({ ...r, fileUrl: normalizeUploadUrl(r.fileUrl) })));
     } catch (error) {
         console.error("Failed to fetch resources:", error);
         res.status(500).json({ error: "Failed to fetch resources" });
@@ -1794,7 +1814,7 @@ app.post('/api/resources', requireAuth, upload.single('file'), async (req, res) 
                 title,
                 description,
                 category,
-                fileUrl: `/uploads/${req.file.filename}`,
+                fileUrl: `/api/uploads/${req.file.filename}`,
                 fileName: req.file.originalname,
                 uploadedById: req.user.id,
                 propertyId: parsedPropertyId
@@ -1829,7 +1849,7 @@ app.put('/api/resources/:id', requireAuth, upload.single('file'), async (req, re
         };
 
         if (req.file) {
-            updateData.fileUrl = `/uploads/${req.file.filename}`;
+            updateData.fileUrl = `/api/uploads/${req.file.filename}`;
             updateData.fileName = req.file.originalname;
         }
 
@@ -1842,7 +1862,7 @@ app.put('/api/resources/:id', requireAuth, upload.single('file'), async (req, re
             }
         });
 
-        res.json(updatedResource);
+        res.json({ ...updatedResource, fileUrl: normalizeUploadUrl(updatedResource.fileUrl) });
     } catch (error) {
         console.error("Failed to update resource:", error);
         res.status(500).json({ error: "Failed to update resource" });
