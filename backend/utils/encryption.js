@@ -1,27 +1,31 @@
 const crypto = require('crypto');
 
-// This must be exactly 32 characters long. In production, store this in your .env file!
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'it-nextgen-super-secret-key-32b!'; 
-const IV_LENGTH = 16; // For AES, this is always 16 bytes
+const SECRET = process.env.EMAIL_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY || 'easemytasks-default-secret-change-me';
+const KEY = crypto.scryptSync(SECRET, 'easemytasks-email-salt', 32);
 
-const encrypt = (text) => {
-  if (!text) return text;
-  const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY), iv);
-  let encrypted = cipher.update(text);
-  encrypted = Buffer.concat([encrypted, cipher.final()]);
-  return iv.toString('hex') + ':' + encrypted.toString('hex');
-};
+function encrypt(plainText) {
+  if (!plainText) return null;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(String(plainText), 'utf8'), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${authTag.toString('hex')}:${encrypted.toString('hex')}`;
+}
 
-const decrypt = (text) => {
-  if (!text) return text;
-  const textParts = text.split(':');
-  const iv = Buffer.from(textParts.shift(), 'hex');
-  const encryptedText = Buffer.from(textParts.join(':'), 'hex');
-  const decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY), iv);
-  let decrypted = decipher.update(encryptedText);
-  decrypted = Buffer.concat([decrypted, decipher.final()]);
-  return decrypted.toString();
-};
+function decrypt(payload) {
+  if (!payload) return null;
+  try {
+    const parts = payload.split(':');
+    if (parts.length !== 3) return payload; // Fallback if unencrypted legacy value
+    const [ivHex, tagHex, dataHex] = parts;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', KEY, Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    const decrypted = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]);
+    return decrypted.toString('utf8');
+  } catch (err) {
+    console.error('[Encryption] Failed to decrypt credential:', err.message);
+    return null;
+  }
+}
 
 module.exports = { encrypt, decrypt };

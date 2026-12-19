@@ -1,0 +1,60 @@
+
+Running configuration:
+
+; J9729A Configuration Editor; Created on release #WB.15.17.0009
+; Ver #07:eb.8f.fc.f3.ff.37.2d:89
+
+hostname "GGTVM_10_SW_01"
+module 1 type j9729a
+snmp-server community "public" unrestricted
+oobm
+   ip address dhcp-bootp
+   exit
+vlan 1
+   name "DEFAULT_VLAN"
+   no untagged 1-48
+   untagged A1-A2,B1-B2
+   ip address dhcp-bootp
+   exit
+vlan 100
+   name "SW_MGMT_VLAN"
+   untagged 45-48
+   tagged 1-44
+   ip address 192.168.2.18 255.255.255.0
+   exit
+vlan 101
+   name "AP_MGMT_VLAN"
+   untagged 1-44
+   tagged 45-48
+   no ip address
+   exit
+vlan 102
+   name "CONFERENCE_VLAN"
+   tagged 1-48
+   no ip address
+   exit
+vlan 103
+   name "EVENTS_VLAN"
+   tagged 1-48
+   no ip address
+   exit
+vlan 104
+   name "RESERVED_VLAN"
+   tagged 1-48
+   no ip address
+   exit
+vlan 1050
+   name "GUEST_VLAN"
+   tagged 1-48
+   no ip address
+   exit
+vlan 1051
+   name "ADMIN_VLAN"
+   tagged 1-48
+   no ip address
+   exit
+no tftp server
+no autorun
+no dhcp config-file-update
+no dhcp image-file-update
+password manager

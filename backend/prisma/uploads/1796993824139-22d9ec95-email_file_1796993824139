@@ -1,0 +1,84 @@
+BEGIN:VCALENDAR
+METHOD:REQUEST
+PRODID:Microsoft Exchange Server 2010
+VERSION:2.0
+BEGIN:VTIMEZONE
+TZID:India Standard Time
+BEGIN:STANDARD
+DTSTART:16010101T000000
+TZOFFSETFROM:+0530
+TZOFFSETTO:+0530
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:16010101T000000
+TZOFFSETFROM:+0530
+TZOFFSETTO:+0530
+END:DAYLIGHT
+END:VTIMEZONE
+BEGIN:VEVENT
+ORGANIZER;CN=Krishnappa K:mailto:krishnappa@idsnext.com
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;CN=itm.tvm@go
+ kulamhotels.com:mailto:itm.tvm@gokulamhotels.com
+DESCRIPTION;LANGUAGE=en-US:\n\n\n__________________________________________
+ ______________________________________\nMicrosoft Teams meeting\nJoin on y
+ our computer\, mobile app or room device\nClick here to join the meeting<h
+ ttps://teams.microsoft.com/l/meetup-join/19%3ameeting_MTJlMTZlNDktNzUzNy00
+ MWI1LThiYzctMWRkODAyNmVlNGM3%40thread.v2/0?context=%7b%22Tid%22%3a%22a50c5
+ 96e-e52c-40ff-bb57-b5b934100fe4%22%2c%22Oid%22%3a%22f6a8901d-a9a5-4756-b7a
+ 0-5192dc82f7b7%22%7d>\nMeeting ID: 480 950 895 909\nPasscode: P2v48W\nDown
+ load Teams<https://www.microsoft.com/en-us/microsoft-teams/download-app> |
+  Join on the web<https://www.microsoft.com/microsoft-teams/join-a-meeting>
+ \nLearn More<https://aka.ms/JoinTeamsMeeting> | Meeting options<https://te
+ ams.microsoft.com/meetingOptions/?organizerId=f6a8901d-a9a5-4756-b7a0-5192
+ dc82f7b7&tenantId=a50c596e-e52c-40ff-bb57-b5b934100fe4&threadId=19_meeting
+ _MTJlMTZlNDktNzUzNy00MWI1LThiYzctMWRkODAyNmVlNGM3@thread.v2&messageId=0&la
+ nguage=en-US>\n___________________________________________________________
+ _____________________\n
+UID:040000008200E00074C5B7101A82E008000000008AA98B651FD0D901000000000000000
+ 0100000006A64EA606ED9F34F810AE5EDE866B1C8
+SUMMARY;LANGUAGE=en-US:INVENTORY
+DTSTART;TZID=India Standard Time:20230816T143000
+DTEND;TZID=India Standard Time:20230816T150000
+CLASS:PUBLIC
+PRIORITY:5
+DTSTAMP:20230816T085526Z
+TRANSP:OPAQUE
+STATUS:CONFIRMED
+SEQUENCE:0
+LOCATION;LANGUAGE=en-US:Microsoft Teams Meeting
+X-MICROSOFT-CDO-APPT-SEQUENCE:0
+X-MICROSOFT-CDO-OWNERAPPTID:2121827978
+X-MICROSOFT-CDO-BUSYSTATUS:TENTATIVE
+X-MICROSOFT-CDO-INTENDEDSTATUS:BUSY
+X-MICROSOFT-CDO-ALLDAYEVENT:FALSE
+X-MICROSOFT-CDO-IMPORTANCE:1
+X-MICROSOFT-CDO-INSTTYPE:0
+X-MICROSOFT-ONLINEMEETINGINFORMATION:{"OnlineMeetingChannelId":null\,"Onlin
+ eMeetingProvider":3}
+X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.microsoft.com/l/meetup-join/
+ 19%3ameeting_MTJlMTZlNDktNzUzNy00MWI1LThiYzctMWRkODAyNmVlNGM3%40thread.v2/
+ 0?context=%7b%22Tid%22%3a%22a50c596e-e52c-40ff-bb57-b5b934100fe4%22%2c%22O
+ id%22%3a%22f6a8901d-a9a5-4756-b7a0-5192dc82f7b7%22%7d
+X-MICROSOFT-SCHEDULINGSERVICEUPDATEURL:https://api.scheduler.teams.microsof
+ t.com/teams/a50c596e-e52c-40ff-bb57-b5b934100fe4/f6a8901d-a9a5-4756-b7a0-5
+ 192dc82f7b7/19_meeting_MTJlMTZlNDktNzUzNy00MWI1LThiYzctMWRkODAyNmVlNGM3@th
+ read.v2/0
+X-MICROSOFT-SKYPETEAMSPROPERTIES:{"cid":"19:meeting_MTJlMTZlNDktNzUzNy00MWI
+ 1LThiYzctMWRkODAyNmVlNGM3@thread.v2"\,"rid":0\,"mid":0\,"uid":null\,"priva
+ te":true\,"type":0}
+X-MICROSOFT-DONOTFORWARDMEETING:FALSE
+X-MICROSOFT-DISALLOW-COUNTER:FALSE
+X-MICROSOFT-REQUESTEDATTENDANCEMODE:DEFAULT
+X-MICROSOFT-LOCATIONDISPLAYNAME:Microsoft Teams Meeting
+X-MICROSOFT-LOCATIONSOURCE:None
+X-MICROSOFT-LOCATIONS:[{"DisplayName":"Microsoft Teams Meeting"\,"LocationA
+ nnotation":""\,"LocationUri":""\,"LocationStreet":""\,"LocationCity":""\,"
+ LocationState":""\,"LocationCountry":""\,"LocationPostalCode":""\,"Locatio
+ nFullAddress":""}]
+BEGIN:VALARM
+DESCRIPTION:REMINDER
+TRIGGER;RELATED=START:-PT15M
+ACTION:DISPLAY
+END:VALARM
+END:VEVENT
+END:VCALENDAR

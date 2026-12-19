@@ -1,0 +1,51 @@
+GGTVM_B1_SW_01#
+GGTVM_B1_SW_01# sh running-config
+
+Running configuration:
+
+; J9774A Configuration Editor; Created on release #YA.16.06.0006
+; Ver #13:44.00.04.19.02.13.98.82.34.61.18.28.f3.84.9c.63.ff.37.27:43
+hostname "GGTVM_B1_SW_01"
+snmp-server community "public" unrestricted
+vlan 1
+   name "DEFAULT_VLAN"
+   no untagged 1-10
+   ip address dhcp-bootp
+   exit
+vlan 100
+   name "SW_MGMT_VLAN"
+   untagged 9-10
+   ip address 192.168.2.11 255.255.255.0
+   exit
+vlan 101
+   name "AP_MGMT_VLAN"
+   untagged 1-8
+   tagged 9-10
+   no ip address
+   exit
+vlan 102
+   name "CONFERENCE_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+vlan 103
+   name "EVENTS_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+vlan 104
+   name "RESERVED_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+vlan 1050
+   name "GUEST_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+vlan 1051
+   name "ADMIN_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+password manager

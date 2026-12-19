@@ -1,0 +1,324 @@
+Return-Path: <itggtvm@gmail.com>
+Received: (qmail 3585269 invoked from network); 11 Dec 2026 12:57:42 -0000
+X-IN-VDRT-SpamState: 0\LEGIT
+X-IN-VDRT-SpamScore: 30
+X-IN-VDRT-SpamCause: "gggruggvucftvghtrhhoucdtuddrgeefjedrtddugddutdelvdefucetufdoteggodetrfdotffvucfrrhhofhhilhgvmecutffgfffkhffhnecuuegrihhlohhuthemuceftddtnecuofgrihhlucfuphhrihhnghculdeftddmnecujfgurhephffvvehrjghfuffkgfffgggtsehhqhertddttdejnecuhfhrohhmpefiohhkuhhlrghmucfirhgrnhguucfvrhhivhgrnhgurhhumhcuqdcukffvucffvghskhcuoehithhgghhtvhhmsehgmhgrihhlrdgtohhmqeenucggtffrrghtthgvrhhnpedvleeujeektdevteehjeekteelgeffgeefkedtjeejfffgkefhgfegkefggfdtteenucffohhmrghinhepihgushhnvgigthdrtghomhdpvggrshgvmhihthgrshhkshdrihhnnecukfhppeegtddrleefrddufedurdeipddutdefrdduheeirddvtdekrddutddtnecuvehluhhsthgvrhfuihiivgepudenucfrrghrrghmpehinhgvthepgedtrdelfedrudefuddriedphhgvlhhopefotedtrffttdduvegftddtledrohhuthgsohhunhgurdhprhhothgvtghtihhonhdrohhuthhlohhokhdrtghomhdpmhgrihhlfhhrohhmpehithhgghhtvhhmsehgmhgrihhlrdgtohhmpdhsphhfpehsohhfthhfrghilhdpnhgspghrtghpthhtohepuddprhgtphhtthhopehkrhhishhhnhgrphhprgesihgushhnvgigthdrtghomh"
+X-Dedup-Identifier: 1796993862_3585257_3585248_pr-mp-mx-10
+Received: from mail-southindiaazlp17010006.outbound.protection.outlook.com (HELO MA0PR01CU009.outbound.protection.outlook.com) (40.93.131.6)
+  by mailserver with ESMTPS (AES256-GCM-SHA384 encrypted); 11 Dec 2026 12:57:42 -0000
+ARC-Seal: i=1; a=rsa-sha256; s=arcselector10001; d=microsoft.com; cv=none;
+ b=BjAher+8B9/g4xM2+fC+dEFcbCfe3xE37YnejcP5W6crVW5orycuAI89jHCD7ICyPp+e8b/cHKhRAaVvIurgRtRoTVFISxjURlqJJZztNb9lAbmyjLbL/ghy5LH2MCyl7mvt6sQblQJLXFCeS9CNYEZdEXh4UROjm+E+UMTrondb7xpSnCbE+zKtnODHcDOjpAk5LanH9RRYMstafUInAk2kv6ShHXFLubJhiV9z90ftOPP4z3trbuFgmr09qn81XoCeywgwGR5vJ1Owp7pa3MSiDNvb2lWAtLNVGxSysQOqQ/8zfIKDD+Mxp6pF48N3/xpa1dVim95vAo9pv9lDOA==
+ARC-Message-Signature: i=1; a=rsa-sha256; c=relaxed/relaxed; d=microsoft.com;
+ s=arcselector10001;
+ h=From:Date:Subject:Message-ID:Content-Type:MIME-Version:X-MS-Exchange-AntiSpam-MessageData-ChunkCount:X-MS-Exchange-AntiSpam-MessageData-0:X-MS-Exchange-AntiSpam-MessageData-1;
+ bh=xU4j8Ob6EWoUgeG8kGTUqT9teGnNo9WLukrOA06X/0M=;
+ b=ojNpdq/uzfO0zj5g2X3tt7T2Dn1CN763xXe3UFhrImfc4ljir6cmYujjOolyHX1HBKpF8ecjnGF5B5IbmCxHdnFOTbdbPCZ3GVnKTZC0diG7kPoFDjvubGIzoYLsvGd03Qwk18m3dK9s5uAfrKiGOGcKDlwGHT1xV2YbV/hC7lEzAQ1iEVGzaafW0CZSkDvKkREfVk2RmyEYNfHxHIKPPM8M4ZHX1/TGmr5MmBSrGUHc/d2XOjsM+4cpWgmL4gemwyxeKAmE5C4bQQcGh9ziOwoIVyqcxrIem1EtsDOeqxldou3nLTpTdTFkzF6xWvmN+eVqF5BzTR5d17Zpjb0PUA==
+ARC-Authentication-Results: i=1; mx.microsoft.com 1; spf=pass (sender ip is
+ 74.125.82.43) smtp.rcpttodomain=idsnext.com smtp.mailfrom=gmail.com;
+ dmarc=pass (p=none sp=quarantine pct=100) action=none header.from=gmail.com;
+ dkim=pass (signature was verified) header.d=gmail.com; arc=none (0)
+Received: from MA5P287CA0043.INDP287.PROD.OUTLOOK.COM (2603:1096:a01:175::6)
+ by MAZPR01MB8006.INDPRD01.PROD.OUTLOOK.COM (2603:1096:a01:a1::8) with
+ Microsoft SMTP Server (version=TLS1_2,
+ cipher=TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384) id 15.21.709.10; Fri, 11 Dec
+ 2026 12:55:24 +0000
+Received: from MA1PEPF00007265.INDPRD01.PROD.OUTLOOK.COM
+ (2603:1096:a01:175:cafe::23) by MA5P287CA0043.outlook.office365.com
+ (2603:1096:a01:175::6) with Microsoft SMTP Server (version=TLS1_3,
+ cipher=TLS_AES_256_GCM_SHA384) id 15.21.709.11 via Frontend Transport; Fri,
+ 11 Dec 2026 12:55:24 +0000
+Authentication-Results: mx.microsoft.com 1; spf=pass (sender IP is
+ 74.125.82.43) smtp.mailfrom=gmail.com; dkim=pass (signature was verified)
+ header.d=gmail.com;dmarc=pass action=none header.from=gmail.com;compauth=pass
+ reason=100
+Received-SPF: Pass (protection.outlook.com: domain of gmail.com designates
+ 74.125.82.43 as permitted sender) receiver=protection.outlook.com;
+ client-ip=74.125.82.43; helo=mail-dl1-f43.google.com; pr=C
+Received: from mail-dl1-f43.google.com (74.125.82.43) by
+ MA1PEPF00007265.mail.protection.outlook.com (10.167.242.7) with Microsoft
+ SMTP Server (version=TLS1_3, cipher=TLS_AES_256_GCM_SHA384) id 15.21.709.6
+ via Frontend Transport; Fri, 11 Dec 2026 12:55:24 +0000
+Received: by mail-dl1-f43.google.com with SMTP id a92af1059eb24-1b589050416so1461755c88.0
+        for <krishnappa@idsnext.com>; Fri, 11 Dec 2026 04:55:23 -0800 (PST)
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=gmail.com; s=20260707; t=1796993722; x=1797598522; darn=idsnext.com;
+        h=content-type:mime-version:date:content-transfer-encoding:message-id
+         :subject:references:in-reply-to:reply-to:cc:to:from:from:to:cc
+         :subject:date:message-id:reply-to:content-type;
+        bh=ZQPyHmDIMKDkkNxT7ID+ZfJ0f+CRZ+PDZzy3eVIOD1I=;
+        b=n39PUc6V96GZmU+GXjimrhHBD8CQ3e7MxzldEemmzFj5kobmQylT4AI7hdG7QutdPC
+         2moXmY4yvCJ3cNnXwTzpaJb2LpESgMDMCIdCWCtbKQnJDJOeLxpiBLkU4sNJ5HbM2hOW
+         MsVGNIcWlQMyOOU4LVb+nm+9+fReZ4EkeiY1fu8+Uv/+DxmA5iQ04NddOxLMPiASMvmJ
+         rJg9cIlI9DQeRNAzO1l/qlDWVqF/w/8SJXTsifKCbgSp9pk5SV16pX+9+1hHeaCiggck
+         ehWvvMGmHQ9EsBaP+sI0ENQU0P5jzc2JC0C08le0QCLV/SU/qt/2+LFWKFZiKE0G0/mr
+         BsJg==
+X-Google-DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed;
+        d=1e100.net; s=20260707; t=1796993722; x=1797598522;
+        h=content-type:mime-version:date:content-transfer-encoding:message-id
+         :subject:references:in-reply-to:reply-to:cc:to:from:x-gm-gg
+         :x-gm-message-state:from:to:cc:subject:date:message-id:reply-to
+         :content-type;
+        bh=ZQPyHmDIMKDkkNxT7ID+ZfJ0f+CRZ+PDZzy3eVIOD1I=;
+        b=C6IJDzuFl5Y5qlnQXWRMthL4Ntqdukqx6VdhliHtNAnijrvp1Lql20/OmW/qZcs7E/
+         7fQhx6JTYOhb2YhvI3OwZ5dWjgMsoWprxMRoGgfET/B20KMHecCHMxQ67DMs0yZksvXm
+         hIFWy17a+q6kOw3mDE3cMirqwo5R/6zjxqhQ6Mh6sDsIOXtjNq+7oAcU4IocOtesvacC
+         Ot1FG14K0BRaF/ZmG1ztn3WSzI/ifVFrGtZyv4caXgoFFYmxKUJrw3tnmdy682e97UqQ
+         8cA2QpFtO8qWvHsYLbSm2Q1HssXCin27dCGpD2TSelBfW/I1SMlFCE1XMq74ABIIGFUN
+         tLXg==
+X-Forwarded-Encrypted: i=1; AL+hErHRHmj4wbwajHJ01ucLlHSWcDWK/co5n6SFgOtuyeR0dKBkHVjtQG9GoI2mQgb0m5UQYov6jPaCLnN5@idsnext.com
+X-Gm-Message-State: APuU4Z+jfQou+/6zA5p86GtvcMg3Mxmt4zx8isEBdiYt+y6NX+eo+kP5
+	SYavVSaCFwjCG08L3SHbBlN50hjJTgPdn05IyXr65a0KOc/MOxoV7mNV
+X-Gm-Gg: AZFdTZe7EfTPfkTXQQkSaV7aSTQRKbn6OIQFt6s5ZXKZnHlGs+LL0hM7Hh21oDeAj4B
+	A+mt3E3tyQq8KoYMXkDjTBwvhSg4Wh/McmA13TiIQJp1k4lIrAxPwYxzUW7qz8JF0QT2wbfsFUm
+	HiKYu9AruzAHSr29K18yNuHoY+6mxkP+mqIAA9Oyi2osCO+HnhoZRgYJo7yBgsO3io3Cghm4kaR
+	ef5kCnW+wc049BIpSmAar3fMcvYKp+cB6uO2r/6qyUauVBgZ9ofxB/1TbCvV0woKj5hpUZ1z7sr
+	drWWgK15nw2Ra1A98BBRcsRX63SRHmc0rn/ZP0VwBlnp9XhOwnVM5N3C8072BjkWhwJseARgQCe
+	1MiXd/RGsyZ3swidEWGapDoEmBlyqLUWxeU12cfk8oG7+hAFgrJb9L9RoHxc5QXcJZiKuehBHQ/
+	94i7XmP2OKYSCUQja571W48fxc6MfAdypIFvxCuyO2WAREjE0s/Yr4eEF8iNkqRY0AziG8l2N3e
+	OnZWmdUJ+1tBrZHmws/rLydpAt9NI893RaT+ru/ekFuybn9//ExTuih/v3YVDL/K/VtAZBHHf1F
+	Wr8eUivvDgkg6cc69EtO5EZZdtfDsjOQ2ztXWcOq
+X-Received: by 2002:a05:7023:cd6:20b0:1b5:94b9:2c90 with SMTP id a92af1059eb24-1b614f0a59bmr2043435c88.27.1796993721692;
+        Fri, 11 Dec 2026 04:55:21 -0800 (PST)
+Return-Path: itggtvm@gmail.com
+Received: from [127.0.0.1] ([103.156.208.100])
+        by smtp.gmail.com with ESMTPSA id a92af1059eb24-1b618bef6fcsm5378502c88.5.2026.12.11.04.55.20
+        (version=TLS1_3 cipher=TLS_AES_256_GCM_SHA384 bits=256/256);
+        Fri, 11 Dec 2026 04:55:21 -0800 (PST)
+From: =?UTF-8?Q?Gokulam_Grand_Trivandrum_=E2=80=93_IT_De?= =?UTF-8?Q?sk?=
+ <itggtvm@gmail.com>
+To: prakash.am@idsnext.com
+Cc: gm.tvm@gokulamhotels.com, admin@gokulamhotels.com,
+ fm.tvm@gokulamhotels.com, krishnappa@idsnext.com
+Reply-To: itggtvm@gmail.com
+In-Reply-To:
+ <MA0PR01MB7003AB3D3AF2558BD56797169CF4A@MA0PR01MB7003.INDPRD01.PROD.OUTLOOK.COM>
+References:
+ <MA0PR01MB7003AB3D3AF2558BD56797169CF4A@MA0PR01MB7003.INDPRD01.PROD.OUTLOOK.COM>
+Subject: [GGTVM-1020] Ticket Received: Implementation Review-Gokulam Grand
+ Trivandrum
+Message-ID: <ggtvm-1020.ack.1796993717243@gmail.com>
+Content-Transfer-Encoding: quoted-printable
+Date: Fri, 11 Dec 2026 12:55:17 +0000
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+X-EOPAttributedMessage: 0
+X-EOPTenantAttributedMessage: a50c596e-e52c-40ff-bb57-b5b934100fe4:0
+X-MS-PublicTrafficType: Email
+X-MS-TrafficTypeDiagnostic: MA1PEPF00007265:EE_|MAZPR01MB8006:EE_
+X-MS-Office365-Filtering-Correlation-Id: 8993cfd3-7d84-410c-e5e8-08df5786059f
+X-MS-Exchange-AtpMessageProperties: SA|SL
+X-Microsoft-Antispam:
+	BCL:0;ARA:13230040|704161411799003|260918215300599003|260918224100599003|7049299003|3109299003|69100299015|7149299003|7093399015|16102099003|22082099003|18002099003|55112099003|261102123227099003|261022115727099003|261021121427099003|261022105027099003|261028144727099003|261026121527099003|261026140227099003|10067099003|261022075727099003|5063699009|11063799006|56012099006|19002099009|13003099007|4076899003|8096899003;
+X-Microsoft-Antispam-Message-Info:
+	=?utf-8?B?M3VuM0NzUVRFQndOd2ROeDlBWXFxOHFxMmlhQXhMSS9ZR2NFMklKVmw4ZTVy?=
+ =?utf-8?B?WTl1M0l1b04zQTNYSFZXVlordmJPc2k1YWE2VEpXMzdTdEhUOHF6MmY5K00r?=
+ =?utf-8?B?eXRHTGg4ZHZhNWxhSW1COG9PRmZwQWh4d0c3KzB4THVnL1l2MU44K1ZZQmxh?=
+ =?utf-8?B?SWZ6b2QzVThuTSsyVHQzNTVnQWFnclJaUVFkSWxBQjZiUkgxQWdESjdYWnVz?=
+ =?utf-8?B?eHhrV3pJOUp0QS8yeThPMXlyNDZMb3BMZ3NiN0JJVUhDL3o2cWZmV0FGakMv?=
+ =?utf-8?B?VUhUeHg5ODYvMW01bDFBSDA4ak1tQzJ3THhFMmNWTmpKSHhzdFVoay9GSXB0?=
+ =?utf-8?B?SDkyQ1pkMHR3R2hKQ2F0NmJUQm5kQWJadjkxcmpQdm5VWmQ4c2ZNT1FZa3Jv?=
+ =?utf-8?B?MGdNQ0w4ZjJsYTdJcjhTdXRCZ3owd25wSGZJT3pjOHhxSVE1TmNmLzJjL2Zj?=
+ =?utf-8?B?U3NhYXZOb2xUeDJUUzBIVUpWZ0NjN1o5dUU4WnhtSit4MXJHOTk2SVkyUCs1?=
+ =?utf-8?B?NGc1dm1VNkx3NUhLQ3p4dnI1c29xclpaaENzUXR5MzF2eWUwdlg0dXc3REkr?=
+ =?utf-8?B?K3JtYmh6NzVxT05FWFRNYUhoMlI5WW42aGlmTFdhaEtaRVlHeG53RGdTbkkr?=
+ =?utf-8?B?S0MwaEZ5cFRWTlgxaUc4byszczJHZTZkMWV3cnY0SjFCSGIyQUdKYnJXTURi?=
+ =?utf-8?B?bFBkREJzZExmZnNWWUV4MkFYVVp3QlBETklWVVNibmRKOUl0Z0IzNDNOVEl0?=
+ =?utf-8?B?enUxSnVCenJZeC94WE9FeXZwQndEVk94TkZOYUlQZDd6MU9YUHQvaE1pdmtk?=
+ =?utf-8?B?cmVrWnhraThaQXROaitIeFcvSUZoMUVnZUJyclNlbWdhMjN3NEtLdE8zRDVS?=
+ =?utf-8?B?VitGMGE4VlBpSW1ISDAwVFVORHdnWXVBMUppcnFTZVp2RVN5WklNUHIrWHQ1?=
+ =?utf-8?B?b1pUamt3djZkV1FnV0ljckszSGtVNjltU3diRTFzUEFJL0hTRVl2dWI5STVu?=
+ =?utf-8?B?WlVSNXpzdSsxRnEvbDUwWjQ3am5rdmlOM214NStWWDhnK2R1M0YyaDFlRm9l?=
+ =?utf-8?B?N01WYTR3QmJNNVFaeGtNSzZ3RTRSeTZaaHR2RjlvbUl1K3d5bUpJbXB4Ym1a?=
+ =?utf-8?B?S2RYTWIwOFEvYkZvQ29MLzhERjRuTjYrbDhaU0diajdvYW9PNXFtZnplVXdM?=
+ =?utf-8?B?aFY1UVpuUnlpVndTTzNUbmFjQWdaZzJ5R1BySWw1YjY4Z3o4ZUVuQm5CUHd2?=
+ =?utf-8?B?YmtobE9GNDduT1VOQkk2ZmtqMm9oMFc5d2xOeCszSGs3d3VVZ1Q0b3BvY3d1?=
+ =?utf-8?B?KzhRTlVKNVZxM1lORGN6UjNCRGZheVIyU2dYTlE1K3Fvckd0ajVFL1pLRWJ2?=
+ =?utf-8?B?NjdzeGM3QlhVbWFHMEN2cXI4S1c3cTdCRjIzbGRSRlMrS2ZtWGJ0RTVEb1k1?=
+ =?utf-8?B?T2ptN1Z4dGkvUWw0T2dmOG55VTdqcDdPL0xZMGw2dnJGMDRFWm03cDE3MTFk?=
+ =?utf-8?B?ZGNMbGFNZVE3MG5GdkZTVUxNUHNqdERTc2pZVVJmdkZWWWNsNVFZSFJOVVRh?=
+ =?utf-8?B?bVgwc2RTclBvZEt1M1FFR0Rha1lkYlFQSWk2UUUraWZEVHNtL2FrYm1ZajF5?=
+ =?utf-8?B?YVRRWkxUdklSbGpqRzRsb3pjd1VvZWN3WUt4bHh0SDdRc0FIbU82Z0trc0Zn?=
+ =?utf-8?B?R1RvTXBRNERTK3phL1lYZVBpWjJCYTBzYXpqSTFoaXNNOVhDTnNuNlV1L3BB?=
+ =?utf-8?B?K2lUcFVvS3hWR2N5cnJRS21WSW1mcDZIZmxPak1nLzlwTnpxS0hJNnJkQU03?=
+ =?utf-8?B?cnRxZkxUOGlLWVpEOE9PNEE5bklTZTM1RUJvNXhoalFxVTdYeVNabnFHQ1di?=
+ =?utf-8?B?ZThrOGt6YlpZTzd6RDdTaE1YZzZwNWtWZFcyRWlOZHJlQmw5N21VNGxxWFdH?=
+ =?utf-8?B?M3A5bDczejExZlNHQTRBVlZ4S2xRZjdtU1BNbTVyTGZHMUFWKzJPWWtzYnY0?=
+ =?utf-8?B?MUZqU0VEcE0wMjVhK3RmajVGaHRNWjBTdHEydXphSkl1WG1JRTJleVlVTjJI?=
+ =?utf-8?B?WFd3S0MwclRsUlpkL09qeW5oeW9oNGl3UEZPYmJhKzRKeU03TjR0Q1I3eU9G?=
+ =?utf-8?B?NGsrdlo0bFE1Mm5ZdmJJNlZlOUhuOUpheHEzajR4N2xPaGdKVnAvSEh4N2Zw?=
+ =?utf-8?B?OUw5NlBHbzg2THVMNklldFVmZVdCVW12MVd5ZDJ3WG53aXRhY1JxVnBneWdu?=
+ =?utf-8?B?dkNIOU9Xc1pLalozOW0veVg5bTRHd2NhS0JvRm9aN2R1eFE3czZrd3BmK2pB?=
+ =?utf-8?B?Yzg1UnI5NWRCU3Fid2hTUnA1Wi96anBwQWxPNGFwQnB5cmNxOXh2YzcyeCtD?=
+ =?utf-8?B?bkVKMy9jWmkwK0h1NWF1Y1FKZU5Nb0pvRVZxbWI2L1FSZVZSZGVQNUVNRERR?=
+ =?utf-8?B?M0k3NTJqWGpWa1BCSUZrcDlIR1RDWFc5WTJUWjdWb3loL09peUc4a3c1RDc2?=
+ =?utf-8?B?bTU1WlN6L2lRNlM3RVJBYjdlTzkrOGVVOWxmZUNnT2djQjBiRHlwSHBYN2hk?=
+ =?utf-8?B?bk94M0paTnYvVXNQWW9kRnc1KzhOa0ZqMU5LYnNzYzR0QXBPUC9mMEdNSmRI?=
+ =?utf-8?B?N1l1Q0MzZk4yZ0FCN3JkOGg2R3pseFl0aElvdW1PSVBmV3ZneXhVY21Kdnk3?=
+ =?utf-8?B?YWxSSWxBUHRVSzEvN2pYT2NXckF3V2xRNTNCZ2VySUwxVXVSWnVDWGJMcFhn?=
+ =?utf-8?B?aURVMEVUODFReC9pUVVpcUdXYW5CM0Y4NVlaQVFVaVIvZklCZHlpZVJ3TWJr?=
+ =?utf-8?B?UlY5cUFwbDZjT3FCUWUvRjZBdllBY1NMMXdPWDhURlBNNVVFamlTb21mblNh?=
+ =?utf-8?B?WlZpamFwV2FrUVZJV0IyMXg1ajJhREJLa3JUM2x4SkJhRUF5M3hoU1hiY0JY?=
+ =?utf-8?B?Z0RQcTNLY05NSnlyMHVocGpaV1VaMG9jcG9Wck0xMnM5Mk8rMFR1OXVoL0VQ?=
+ =?utf-8?B?bDRrcnVxeUp5a3cxTGtoWXJIMGJUZUF2cVE5bkhxM3I2NjBPc29DdTF5RCs4?=
+ =?utf-8?B?ZWlLZS90QkFQdjNscndsUE9VK1NVdmdFYTBXOFhuWjJyUmY1UHp3bnJTSU5F?=
+ =?utf-8?B?UUE3MUZXSE82QXNDS3MySjFYczhXZmFocTBOTHZKMWFYWDVXdUw5ajFKSFIy?=
+ =?utf-8?Q?Yh8oTRI=3D?=
+X-Forefront-Antispam-Report:
+	CIP:74.125.82.43;CTRY:US;LANG:en;SCL:1;SRV:;IPV:NLI;SFV:NSPM;H:mail-dl1-f43.google.com;PTR:mail-dl1-f43.google.com;CAT:NONE;SFS:(13230040)(704161411799003)(260918215300599003)(260918224100599003)(7049299003)(3109299003)(69100299015)(7149299003)(7093399015)(16102099003)(22082099003)(18002099003)(55112099003)(261102123227099003)(261022115727099003)(261021121427099003)(261022105027099003)(261028144727099003)(261026121527099003)(261026140227099003)(10067099003)(261022075727099003)(5063699009)(11063799006)(56012099006)(19002099009)(13003099007)(4076899003)(8096899003);DIR:INB;
+X-Exchange-RoutingPolicyChecked:
+	WS/tbNkGMkYSXcMFqVTEQAZ8zVbXbs429p5euJ/n9fHj28IvcNV6jA4Bx+RaO3u09JSyKiqhyVNNe1FOQIVeb+uIAF/ec7dXipak3FdsfXabbi1xinhIjuKyHQBHlXAvBi1m6GX7VUonyh6VfMRY/IoqoDsk+KAvQnx1k89PDN+NNbbLC0QYS2ugdZqlXR8K5NRSz3/I3+ZLire0/drnjchV58rrUoua5GyIxEDeAAVnlx887AYGp3FDUAfA+fw15qoyjZZXPnG4pFDVNIDJBSZRsilDe0OICRhHLdcZFHL0JnRTkZQMv3DVarV/Y2JZANDlug52Wu1ica0YMXiIqA==
+X-OriginatorOrg: idsnext.com
+X-MS-Exchange-CrossTenant-OriginalArrivalTime: 11 Dec 2026 12:55:24.1048
+ (UTC)
+X-MS-Exchange-CrossTenant-Network-Message-Id: 8993cfd3-7d84-410c-e5e8-08df5786059f
+X-MS-Exchange-CrossTenant-Id: a50c596e-e52c-40ff-bb57-b5b934100fe4
+X-MS-Exchange-CrossTenant-AuthSource:
+	MA1PEPF00007265.INDPRD01.PROD.OUTLOOK.COM
+X-MS-Exchange-CrossTenant-AuthAs: Anonymous
+X-MS-Exchange-CrossTenant-FromEntityHeader: Internet
+X-MS-Exchange-Transport-CrossTenantHeadersStamped: MAZPR01MB8006
+X-MS-Exchange-CrossPremises-OriginalClientIPAddress: 74.125.82.43
+X-MS-Exchange-CrossPremises-TransportTrafficType: Email
+X-MS-Exchange-CrossPremises-AuthSource:
+	MA1PEPF00007265.INDPRD01.PROD.OUTLOOK.COM
+X-MS-Exchange-CrossPremises-AuthAs: Anonymous
+X-MS-Exchange-CrossPremises-Disclaimer-Hash:
+	38e9cf283ec7b47032d8bef74dfd029f2e4d0d1d725d9d974265b8c1a375ef93
+X-MS-Exchange-CrossPremises-Antispam-ScanContext:
+	DIR:Incoming;SFV:NSPM;SKIP:0;
+X-MS-Exchange-CrossPremises-SCL: 1
+X-MS-Exchange-CrossPremises-Processed-By-Journaling: Journal Agent
+X-OrganizationHeadersPreserved: MAZPR01MB8006.INDPRD01.PROD.OUTLOOK.COM
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv=3D"Content-Type" content=3D"text/html; charset=3Dutf-8">
+</head>
+<body style=3D"margin:0;padding:0;background:#f8fafc;font-family:-apple-sys=
+tem,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;">
+<table border=3D"0" cellspacing=3D"0" cellpadding=3D"0" align=3D"left" widt=
+h=3D"`&quot;100%`&quot;">
+<tbody>
+<tr>
+<td style=3D"background:#bba555;padding:5.25pt 5.5pt 5.25pt 1.5pt"></td>
+<td width=3D"`&quot;100%`&quot;" style=3D"width:100.0%;background:#ffe599;p=
+adding:5.25pt =0A=
+3.75pt 5.25pt 11.25pt; word-wrap:break-word" cellpadding=3D"`&quot;7px" 5px=
+=3D"" 7px=3D"" 15px`?=3D"" color=3D"`&quot;#212121`&quot;">
+<div>
+<p><span style=3D"font-size:11pt;font-family:Arial,sans-serif;color:=0A=
+#212121"><b style=3D"color:#F70A0A;">CAUTION:</b> This email originated out=
+side of IDS Next. Double-check the sender's display name and email address =
+before replying. To protect yourself from
+ phishing scams, avoid clicking links or opening attachments unless you rec=
+ognize the sender and are confident about the content's legitimacy.
+</span></p>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+<div>
+<div style=3D"max-width:620px;margin:0 auto;padding:16px;">
+<p style=3D"font-size:11px;color:#94a3b8;text-align:center;margin:0 0 12px =
+0;">##- Please type your reply above this line -##
+</p>
+<div style=3D"background:#ffffff;border:1px solid #e2e8f0;border-radius:12p=
+x;overflow:hidden;">
+<div style=3D"background:#0f172a;padding:20px 24px;color:#ffffff;"><img src=
+=3D"https://easemytasks.in/api/uploads/1796877023764-Code_Generated_Image (=
+2).png" alt=3D"EaseMyTasks" style=3D"max-height:36px;margin-bottom:8px;disp=
+lay:block;">
+<div style=3D"font-size:16px;font-weight:700;">Gokulam Grand Trivandrum =E2=
+=80=94 IT Support</div>
+</div>
+<div style=3D"padding:24px;font-size:14px;line-height:1.6;">
+<h2 style=3D"margin:0 0 12px 0;font-size:18px;color:#0f172a;">We have recei=
+ved your request</h2>
+<p style=3D"margin:0 0 16px 0;">Hi Prakash AM,<br>
+Your support request has been logged and assigned to the <strong>Gokulam Gr=
+and Trivandrum</strong> IT team.</p>
+<table style=3D"width:100%;border-collapse:collapse;margin-bottom:18px;font=
+-size:13px;">
+<tbody>
+<tr>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;background:#f8fafc;width:=
+32%;font-weight:600;">
+Ticket ID</td>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;font-weight:700;">GGTVM-1=
+020</td>
+</tr>
+<tr>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;background:#f8fafc;font-w=
+eight:600;">
+Property</td>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;">Gokulam Grand Trivandru=
+m (GGTVM)</td>
+</tr>
+<tr>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;background:#f8fafc;font-w=
+eight:600;">
+Subject</td>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;">Implementation Review-G=
+okulam Grand Trivandrum</td>
+</tr>
+<tr>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;background:#f8fafc;font-w=
+eight:600;">
+Category / Priority</td>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;">Software =E2=80=A2 Medi=
+um</td>
+</tr>
+<tr>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;background:#f8fafc;font-w=
+eight:600;">
+Status</td>
+<td style=3D"padding:8px;border:1px solid #e2e8f0;">Open</td>
+</tr>
+</tbody>
+</table>
+<div style=3D"background:#f8fafc;border-left:3px solid #cbd5e1;padding:12px=
+ 14px;margin-bottom:18px;color:#334155;">
+<strong>Your Message:</strong><br>
+Dear Nimal,<br>
+<br>
+Greetings!!!<br>
+<br>
+As discussed with you while ago, I will be visiting your property on 19th S=
+eptember 23(Tuesday) to do Implementation review for Implementation. I will=
+ be there max 3 to 4 days and sign off Implementation both myself and Krish=
+nappa. Kindly prepare the list of
+ points need to be done in IDS and accordingly we will do the needful.<br>
+<br>
+Kindly arrange us the boarding and lodging during my visit.<br>
+<br>
+Kindly let us know if any clarifications on this.<br>
+<br>
+Thanks &amp; Regards<br>
+<br>
+Prakash A.M.<br>
+Zonal Head-Professional Service Team<br>
+<br>
+M: +91 98840-51801<br>
+E: prakash.am@idsnext.com&lt;mailto:prakash.am@idsnext.com&gt;<br>
+W: www.idsnext.com&lt;http://www.idsnext.com/&gt;<br>
+[cid:image001.png@01D9E959.88BB55C0]</div>
+<a href=3D"https://easemytasks.in/tickets/20" style=3D"display:inline-block=
+;background:#0f172a;color:#ffffff;text-decoration:none;padding:10px 18px;bo=
+rder-radius:8px;font-weight:600;font-size:13px;">View Ticket in Portal =E2=
+=86=92</a>
+</div>
+<div style=3D"background:#f1f5f9;padding:14px 24px;font-size:12px;color:#64=
+748b;border-top:1px solid #e2e8f0;">
+Need to add more details or screenshots? Simply reply directly to this emai=
+l=E2=80=94your message will automatically appear in the ticket timeline.<br=
+>
+<span style=3D"color:#94a3b8;">Powered by EaseMyTasks =E2=80=A2 Ticket Ref:=
+ GGTVM-1020</span>
+</div>
+</div>
+</div>
+</div>
+</body>
+</html>

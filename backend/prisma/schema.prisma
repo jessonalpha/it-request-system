@@ -17,6 +17,7 @@ model User {
   permissions  String?   @default("{}")
   phone        String?
   status        String    @default("Active") // "Active" | "Inactive" | "Removed"
+  accountSource String    @default("PORTAL") // "PORTAL" | "EMAIL_CONTACT"
   deactivatedAt DateTime?
   deletedAt     DateTime?
   
@@ -57,6 +58,13 @@ model Request {
   taggedUsers User[]    @relation("TaggedRequests")
   
   comments    Comment[]
+
+  propertyId          Int?
+  property            Property? @relation(fields: [propertyId], references: [id])
+  sourceChannel       String    @default("PORTAL") // PORTAL | EMAIL | WHATSAPP
+  emailThreadId       String?   // Root Message-ID for RFC 5322 threading
+  externalSenderEmail String?   // Original email if submitted by unregistered guest
+  ccEmails            String?   // Comma-separated CC recipients
 }
 
 model Comment {
@@ -69,6 +77,10 @@ model Comment {
   userId    Int
   user      User     @relation(fields: [userId], references: [id])
   createdAt DateTime @default(now())
+
+  sourceChannel     String  @default("PORTAL") // PORTAL | EMAIL | WHATSAPP
+  externalMessageId String? @unique            // Prevents duplicate IMAP/Webhook imports
+  isInternalNote    Boolean @default(false)    // True = visible to IT only, NEVER emailed
 }
 
 model AMC_Contract {
@@ -113,12 +125,14 @@ model Property {
   website     String?
   
   isActive    Boolean  @default(true)
-  users       User[] 
+  users          User[] 
   checklistTasks ChecklistTask[] 
   projects       Project[] 
-  checklists    ChecklistTemplate[]
-  amcs        AMC_Contract[]
+  checklists     ChecklistTemplate[]
+  amcs           AMC_Contract[]
   resources      Resource[]
+  emailConfigs   EmailConfig[]
+  requests       Request[]
 }
 
 model Notification {
@@ -127,6 +141,7 @@ model Notification {
   user        User     @relation(fields: [userId], references: [id])
   title       String
   description String?
+  link        String?
   dueDate     DateTime?
   isRead      Boolean  @default(false)
   createdAt   DateTime @default(now())
@@ -280,4 +295,41 @@ model Resource {
   property     Property? @relation(fields: [propertyId], references: [id])
   
   createdAt    DateTime  @default(now())
+}
+
+model EmailConfig {
+  id                Int       @id @default(autoincrement())
+  propertyId        Int?      @unique // Null = Corporate/Global fallback mailbox
+  property          Property? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  displayName       String    // e.g., "Grand Hotel Downtown - IT Desk"
+  email             String    @unique
+  provider          String    @default("Custom") // Gmail | Outlook | Zoho | SendGrid | Custom
+  type              String    @default("IMAP")   // IMAP | WEBHOOK
+
+  // Incoming (IMAP)
+  imapHost          String?
+  imapPort          Int       @default(993)
+  imapTls           Boolean   @default(true)
+  imapUser          String?
+  imapPassword      String?   // AES-256-GCM encrypted
+
+  // Outgoing (SMTP)
+  smtpHost          String?
+  smtpPort          Int       @default(587)
+  smtpSecure        Boolean   @default(false) // true for 465, false for 587 STARTTLS
+  smtpUser          String?
+  smtpPassword      String?   // AES-256-GCM encrypted
+  sameAuthAsImap    Boolean   @default(true)
+
+  // Behavior & Sync Health
+  allowUnregistered Boolean   @default(true)
+  autoAck           Boolean   @default(true)
+  isActive          Boolean   @default(true)
+  syncFromDate      DateTime  @default(now()) // Ignores emails received before mailbox setup
+  lastSyncedUid     Int?                        // High-water mark of highest IMAP UID seen
+  lastSyncAt        DateTime?
+  lastError         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }

@@ -1,0 +1,54 @@
+
+Running configuration:
+
+; J9774A Configuration Editor; Created on release #YA.15.17.0009
+; Ver #07:c3.84.9c.63.ff.37.27:50
+hostname "GGTVM_10_SW_02"
+snmp-server community "public" unrestricted
+vlan 1
+   name "DEFAULT_VLAN"
+   no untagged 1-10
+   ip address dhcp-bootp
+   exit
+vlan 100
+   name "SW_MGMT_VLAN"
+   untagged 9-10
+   tagged 1-8
+   ip address 192.168.2.19 255.255.255.0
+   exit
+vlan 101
+   name "AP_MGMT_VLAN"
+   untagged 1-8
+   tagged 9-10
+   no ip address
+   exit
+vlan 102
+   name "CONFERENCE_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+vlan 103
+   name "EVENTS_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+vlan 104
+   name "RESERVED_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+vlan 1050
+   name "GUEST_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+vlan 1051
+   name "ADMIN_VLAN"
+   tagged 1-10
+   no ip address
+   exit
+no tftp server
+no dhcp config-file-update
+no dhcp image-file-update
+no dhcp tr69-acs-url
+password manager

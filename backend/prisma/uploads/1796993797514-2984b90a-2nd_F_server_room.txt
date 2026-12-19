@@ -1,0 +1,64 @@
+
+Running configuration:
+
+; J9850A Configuration Editor; Created on release #KB.16.01.0007
+; Ver #0d:10.91.7c.59.f4.7b.ff.ff.fc.ff.ff.3f.ef:0a
+hostname "GGTVM_02_CS"
+module A type j9989a
+interface A1
+   name "UPLINK_FROM_ARUBA_CONTROLLER"
+   exit
+interface A2
+   name "UPLINK_FROM_24ONLINE"
+   exit
+snmp-server community "public" unrestricted
+oobm
+   ip address dhcp-bootp
+   exit
+vlan 1
+   name "DEFAULT_VLAN"
+   no untagged A1-A24
+   ip address dhcp-bootp
+   exit
+vlan 100
+   name "SW_MGMT_VLAN"
+   untagged A13-A24
+   ip address 192.168.2.10 255.255.255.0
+   exit
+vlan 101
+   name "AP_MGMT_VLAN"
+   untagged A1,A3-A12
+   tagged A13-A24
+   no ip address
+   exit
+vlan 102
+   name "CONFERENCE_VLAN"
+   tagged A1,A13-A24
+   no ip address
+   exit
+vlan 103
+   name "EVENTS_VLAN"
+   tagged A1,A13-A24
+   no ip address
+   exit
+vlan 104
+   name "RESERVED_VLAN"
+   tagged A1,A13-A24
+   no ip address
+   exit
+vlan 1050
+   name "GUEST_VLAN"
+   untagged A2
+   tagged A1,A3-A24
+   no ip address
+   exit
+vlan 1051
+   name "ADMIN_VLAN"
+   tagged A1,A13-A24
+   no ip address
+   exit
+no tftp server
+no autorun
+no dhcp config-file-update
+no dhcp image-file-update
+password manager

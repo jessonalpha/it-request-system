@@ -1,34 +1,75 @@
-import { useState, useEffect, useRef } from "react"
-import { Link, useNavigate } from "react-router-dom"
-import { Bell, LogOut, CheckCircle2, CheckSquare, Plus, Trash2, Edit, ListChecks, History, FileEdit, X, Menu } from "lucide-react"
+import { useState, useEffect, useMemo } from "react"
+import { useNavigate } from "react-router-dom"
+import {
+  CheckSquare,
+  Plus,
+  Trash2,
+  Edit,
+  ListChecks,
+  History,
+  FileEdit,
+  Search,
+  ClipboardCheck,
+  Building2,
+} from "lucide-react"
+import AppLayout from "@/components/AppLayout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+
+function parseTasks(raw: any): string[] {
+  if (Array.isArray(raw)) return raw
+  try {
+    const parsed = JSON.parse(raw || "[]")
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function parseResponses(raw: any): Record<string, boolean> {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw
+  try {
+    const parsed = JSON.parse(raw || "{}")
+    return parsed && typeof parsed === "object" ? parsed : {}
+  } catch {
+    return {}
+  }
+}
 
 export default function Checklists() {
   const navigate = useNavigate()
-  
+
   const [templates, setTemplates] = useState<any[]>([])
   const [logs, setLogs] = useState<any[]>([])
-  
-  const userRole = localStorage.getItem('role') || 'User'
-  const isAdmin = userRole === 'Admin' || userRole === 'Super_Admin'
+  const [loading, setLoading] = useState(true)
+
+  const userRole = localStorage.getItem("role") || "User"
+  const isAdmin = userRole === "Admin" || userRole === "Super_Admin"
 
   const [activeTab, setActiveTab] = useState<"pending" | "history" | "templates">("pending")
-  const [appSettings, setAppSettings] = useState({ companyName: "IT NextGen", logoUrl: "" })
-  const [notifications, setNotifications] = useState<any[]>([])
-  const [isNotifOpen, setIsNotifOpen] = useState(false)
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [frequencyFilter, setFrequencyFilter] = useState<string>("All")
 
   // --- Property Filter State ---
   const [allowedProperties, setAllowedProperties] = useState<any[]>([])
-  const [activeProperty, setActiveProperty] = useState(localStorage.getItem('activeProperty') || 'All')
+  const [activeProperty, setActiveProperty] = useState(localStorage.getItem("activeProperty") || "All")
 
   // --- Template Builder State ---
   const [isTemplateOpen, setIsTemplateOpen] = useState(false)
@@ -37,7 +78,7 @@ export default function Checklists() {
   const [description, setDescription] = useState("")
   const [frequency, setFrequency] = useState("Daily")
   const [propertyId, setPropertyId] = useState("Global")
-  const [tasks, setTasks] = useState<string[]>([""]) 
+  const [tasks, setTasks] = useState<string[]>([""])
 
   // --- Execute Checklist State ---
   const [isExecuteOpen, setIsExecuteOpen] = useState(false)
@@ -45,163 +86,142 @@ export default function Checklists() {
   const [taskResponses, setTaskResponses] = useState<Record<string, boolean>>({})
   const [executionNotes, setExecutionNotes] = useState("")
 
-  const prevUnreadCount = useRef<number | null>(null)
-
   const handleLogout = () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('role')
-    localStorage.removeItem('activeProperty')
-    window.location.href = '/login'
+    localStorage.clear()
+    window.location.href = "/login"
   }
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) {
-      navigate('/login')
-      return 
+    const token = localStorage.getItem("token")
+    if (!token || token === "undefined") {
+      navigate("/login")
+      return
     }
 
-    const headers = { 'Authorization': `Bearer ${token}` }
+    const headers = { Authorization: `Bearer ${token}` }
 
-    fetch('/api/settings', { headers }).then(res => res.json()).then(data => setAppSettings(data))
-
-    // Fetch Allowed Properties for Context Switcher
-    fetch('/api/my-properties', { headers })
-      .then(res => res.json())
-      .then(data => {
-        setAllowedProperties(data.properties)
-        // Force non-Super Admins out of 'All' view if they happen to have it stored
-        if (data.role !== 'Super_Admin' && activeProperty === 'All') {
-          const defaultProp = data.properties.length > 0 ? data.properties[0].id.toString() : ""
-          setActiveProperty(defaultProp)
-          localStorage.setItem('activeProperty', defaultProp)
-        }
-      })
-
-    const fetchData = async () => {
+    const loadPageData = async () => {
       try {
+        const propRes = await fetch("/api/my-properties", { headers })
+        if (propRes.ok) {
+          const propData = await propRes.json()
+          const propsList = Array.isArray(propData.properties) ? propData.properties : []
+          setAllowedProperties(propsList)
+
+          if (propData.role !== "Super_Admin" && activeProperty === "All") {
+            const defaultProp = propsList.length > 0 ? propsList[0].id.toString() : ""
+            setActiveProperty(defaultProp)
+            localStorage.setItem("activeProperty", defaultProp)
+          }
+        }
+
         const [tplRes, logRes] = await Promise.all([
           fetch(`/api/checklists?propertyFilter=${activeProperty}`, { headers }),
-          fetch(`/api/checklists/logs?propertyFilter=${activeProperty}`, { headers })
+          fetch(`/api/checklists/logs?propertyFilter=${activeProperty}`, { headers }),
         ])
-        if (tplRes.ok) setTemplates(await tplRes.json())
-        if (logRes.ok) setLogs(await logRes.json())
-      } catch (error) { console.error("Failed to fetch checklist data") }
-    }
 
-    // Live Notification Fetcher
-    const fetchNotifications = async () => {
-      try {
-        const response = await fetch('/api/notifications', { headers })
-        if (response.ok) {
-          const data = await response.json()
-          const currentUnread = data.filter((n: any) => !n.isRead).length
-          
-          if (prevUnreadCount.current !== null && currentUnread > prevUnreadCount.current) {
-            const audio = new Audio('/notification.mp3')
-            audio.play().catch(err => console.log("Autoplay policy blocked audio:", err))
-          }
-          
-          prevUnreadCount.current = currentUnread
-          setNotifications(data)
+        if (
+          tplRes.status === 401 ||
+          tplRes.status === 403 ||
+          logRes.status === 401 ||
+          logRes.status === 403
+        ) {
+          return handleLogout()
         }
-      } catch (error) { 
-        console.error("Failed to fetch notifications") 
+
+        if (tplRes.ok) {
+          const tplData = await tplRes.json()
+          setTemplates(Array.isArray(tplData) ? tplData : [])
+        }
+        if (logRes.ok) {
+          const logData = await logRes.json()
+          setLogs(Array.isArray(logData) ? logData : [])
+        }
+      } catch (error) {
+        console.error("Failed to fetch checklist data:", error)
+      } finally {
+        setLoading(false)
       }
     }
 
-    fetchData()
-    fetchNotifications() 
-    
-    const intervalId = setInterval(fetchNotifications, 15000)
-    return () => clearInterval(intervalId)
-  }, [navigate, activeProperty]) // Re-run when context switches
+    loadPageData()
+  }, [navigate, activeProperty])
 
   const handleContextSwitch = (val: string) => {
     setActiveProperty(val)
-    localStorage.setItem('activeProperty', val)
+    localStorage.setItem("activeProperty", val)
     window.location.reload()
-  }
-
-  // --- NOTIFICATION ACTIONS ---
-  const markAsRead = async (id: number) => {
-    try {
-      await fetch(`/api/notifications/${id}/read`, {
-        method: 'PATCH', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-      })
-      setNotifications(notifications.map(n => n.id === id ? { ...n, isRead: true } : n))
-    } catch (error) { console.error("Failed to mark read") }
-  }
-
-  const clearNotification = async (e: React.MouseEvent, id: number) => {
-    e.stopPropagation() 
-    try {
-      await fetch(`/api/notifications/${id}`, {
-        method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-      })
-      setNotifications(notifications.filter((n: any) => n.id !== id))
-    } catch (error) { console.error("Failed to clear notification") }
-  }
-
-  const clearAllNotifications = async () => {
-    try {
-      await fetch(`/api/notifications`, {
-        method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-      })
-      setNotifications([])
-    } catch (error) { console.error("Failed to clear notifications") }
   }
 
   // --- Template Builder Logic ---
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault()
-    const validTasks = tasks.filter(t => t.trim() !== "")
+    const validTasks = tasks.map((t) => t.trim()).filter((t) => t !== "")
     if (validTasks.length === 0) return alert("You must add at least one task.")
 
     const payload = {
-      title, description, frequency, tasks: validTasks,
-      propertyId: propertyId === "Global" ? null : propertyId
+      title,
+      description,
+      frequency,
+      tasks: validTasks,
+      propertyId: propertyId === "Global" || !propertyId ? null : propertyId,
     }
 
     try {
-      const url = editTemplateId ? `/api/checklists/${editTemplateId}` : '/api/checklists'
-      const method = editTemplateId ? 'PUT' : 'POST'
-      
+      const url = editTemplateId ? `/api/checklists/${editTemplateId}` : "/api/checklists"
+      const method = editTemplateId ? "PUT" : "POST"
+
       const response = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify(payload)
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+        body: JSON.stringify(payload),
       })
 
       if (response.ok) {
         const savedTemplate = await response.json()
         if (editTemplateId) {
-          setTemplates(templates.map(t => t.id === editTemplateId ? savedTemplate : t))
+          setTemplates(templates.map((t) => (t.id === editTemplateId ? savedTemplate : t)))
         } else {
           setTemplates([savedTemplate, ...templates])
         }
         setIsTemplateOpen(false)
         resetTemplateForm()
+      } else {
+        const errorData = await response.json().catch(() => ({}))
+        alert(`Failed to save template: ${errorData.message || errorData.error || response.statusText}`)
       }
-    } catch (error) { alert("Failed to save template") }
+    } catch {
+      alert("Network Error: Failed to save template.")
+    }
   }
 
   const handleDeleteTemplate = async (id: number) => {
     try {
       const response = await fetch(`/api/checklists/${id}`, {
-        method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
       })
-      if (response.ok) setTemplates(templates.filter(t => t.id !== id))
-    } catch (error) { alert("Failed to delete template") }
+      if (response.ok) {
+        setTemplates(templates.filter((t) => t.id !== id))
+      } else {
+        alert("Failed to delete template.")
+      }
+    } catch {
+      alert("Network Error: Failed to delete template.")
+    }
   }
 
   const openEditTemplate = (tpl: any) => {
     setEditTemplateId(tpl.id)
-    setTitle(tpl.title)
+    setTitle(tpl.title || "")
     setDescription(tpl.description || "")
-    setFrequency(tpl.frequency)
+    setFrequency(tpl.frequency || "Daily")
     setPropertyId(tpl.propertyId ? tpl.propertyId.toString() : "Global")
-    setTasks(JSON.parse(tpl.tasks))
+    const parsed = parseTasks(tpl.tasks)
+    setTasks(parsed.length > 0 ? parsed : [""])
     setIsTemplateOpen(true)
   }
 
@@ -210,16 +230,28 @@ export default function Checklists() {
     setTitle("")
     setDescription("")
     setFrequency("Daily")
-    setPropertyId(userRole === 'Super_Admin' ? "Global" : (allowedProperties.length > 0 ? allowedProperties[0].id.toString() : "Global"))
+    setPropertyId(
+      userRole === "Super_Admin"
+        ? activeProperty === "All"
+          ? "Global"
+          : activeProperty
+        : activeProperty && activeProperty !== "All"
+        ? activeProperty
+        : allowedProperties.length > 0
+        ? allowedProperties[0].id.toString()
+        : "Global"
+    )
     setTasks([""])
   }
 
   // --- Checklist Execution Logic ---
   const openExecuteModal = (tpl: any) => {
     setExecutingTemplate(tpl)
-    const parsedTasks = JSON.parse(tpl.tasks)
+    const parsedTasks = parseTasks(tpl.tasks)
     const initialResponses: Record<string, boolean> = {}
-    parsedTasks.forEach((t: string) => initialResponses[t] = false) 
+    parsedTasks.forEach((t) => {
+      initialResponses[t] = false
+    })
     setTaskResponses(initialResponses)
     setExecutionNotes("")
     setIsExecuteOpen(true)
@@ -227,11 +259,16 @@ export default function Checklists() {
 
   const handleExecuteSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!executingTemplate) return
+
     try {
       const response = await fetch(`/api/checklists/${executingTemplate.id}/logs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ responses: taskResponses, notes: executionNotes })
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+        body: JSON.stringify({ responses: taskResponses, notes: executionNotes }),
       })
 
       if (response.ok) {
@@ -239,374 +276,659 @@ export default function Checklists() {
         setLogs([newLog, ...logs])
         setIsExecuteOpen(false)
         setActiveTab("history")
+      } else {
+        const errorData = await response.json().catch(() => ({}))
+        alert(`Failed to submit checklist: ${errorData.message || errorData.error || response.statusText}`)
       }
-    } catch (error) { alert("Failed to submit checklist") }
+    } catch {
+      alert("Network Error: Failed to submit checklist.")
+    }
   }
 
   const getDisplayName = (u: any) => {
     if (!u) return "Unknown"
-    if (u.firstName || u.lastName) return `${u.firstName || ''} ${u.lastName || ''}`.trim()
-    return u.email?.split('@')[0] || "Unknown"
+    if (u.firstName || u.lastName) return `${u.firstName || ""} ${u.lastName || ""}`.trim()
+    return u.email?.split("@")[0] || "Unknown"
   }
 
-  const unreadCount = notifications.filter(n => !n.isRead).length
+  const filteredTemplates = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return templates.filter((tpl) => {
+      const matchesFreq = frequencyFilter === "All" || tpl.frequency === frequencyFilter
+      const matchesQuery =
+        !q ||
+        (tpl.title && tpl.title.toLowerCase().includes(q)) ||
+        (tpl.description && tpl.description.toLowerCase().includes(q)) ||
+        (tpl.property?.name && tpl.property.name.toLowerCase().includes(q))
+      return matchesFreq && matchesQuery
+    })
+  }, [templates, frequencyFilter, searchQuery])
+
+  const filteredLogs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return logs.filter((log) => {
+      const matchesFreq =
+        frequencyFilter === "All" || log.template?.frequency === frequencyFilter
+      const matchesQuery =
+        !q ||
+        (log.template?.title && log.template.title.toLowerCase().includes(q)) ||
+        getDisplayName(log.user).toLowerCase().includes(q) ||
+        (log.notes && log.notes.toLowerCase().includes(q))
+      return matchesFreq && matchesQuery
+    })
+  }, [logs, frequencyFilter, searchQuery])
+
+  const executingTasks = executingTemplate ? parseTasks(executingTemplate.tasks) : []
+  const checkedExecutionCount = executingTasks.filter((t) => taskResponses[t]).length
+
+  const frequencyBadgeClass = (freq: string) => {
+    if (freq === "Daily") return "bg-emerald-50 text-emerald-700 border-emerald-100"
+    if (freq === "Weekly") return "bg-blue-50 text-blue-700 border-blue-100"
+    return "bg-purple-50 text-purple-700 border-purple-100"
+  }
 
   return (
-    <div className="flex flex-col h-screen bg-slate-100">
-      
-      {/* MOBILE-OPTIMIZED TOP RIBBON */}
-      <header className="h-16 bg-slate-900 text-white flex items-center justify-between px-4 md:px-6 shrink-0 shadow-md relative z-30">
-        <div className="flex items-center gap-3">
-          <button onClick={() => setIsMobileMenuOpen(true)} className="md:hidden p-2 -ml-2 text-slate-300 hover:text-white focus:outline-none">
-            <Menu className="w-6 h-6" />
-          </button>
-          
-          {appSettings.logoUrl && <img src={`${appSettings.logoUrl}`} alt="Logo" className="h-8 md:h-10 w-auto bg-white/10 rounded p-1 object-contain hidden sm:block" />}
-          <h1 className="text-lg md:text-xl font-bold tracking-tight truncate max-w-[140px] md:max-w-none">{appSettings.companyName}</h1>
-        </div>
+    <AppLayout
+      activeProperty={activeProperty}
+      allowedProperties={allowedProperties}
+      onPropertyChange={handleContextSwitch}
+    >
+      <div className="max-w-7xl mx-auto space-y-6">
+        {/* COMMAND HEADER */}
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">
+              Routine Checklists
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Track and audit daily, weekly, and monthly IT operational walkthroughs.
+            </p>
+          </div>
 
-        <div className="flex items-center gap-2 md:gap-6">
-          
-          {/* PROPERTY CONTEXT SWITCHER */}
-          {(isAdmin || userRole === 'Super_Admin') && (
-            <div className="hidden sm:block mr-2 md:mr-4">
-              <Select value={activeProperty} onValueChange={handleContextSwitch}>
-                <SelectTrigger className="w-[160px] md:w-[200px] h-9 bg-slate-800 border-slate-700 text-slate-200 focus:ring-indigo-500">
-                  <SelectValue placeholder="Select Property Context" />
-                </SelectTrigger>
-                <SelectContent className="bg-white">
-                  {userRole === 'Super_Admin' && (
-                    <SelectItem value="All" className="font-bold text-slate-800 border-b border-slate-100">
-                      Globally (All Properties)
-                    </SelectItem>
-                  )}
-                  {allowedProperties.map(p => (
-                    <SelectItem key={p.id} value={p.id.toString()}>
-                      {p.name} <span className="text-slate-400 text-xs ml-2">({p.code})</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          {isAdmin && (
+            <Button
+              onClick={() => {
+                resetTemplateForm()
+                setIsTemplateOpen(true)
+              }}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white h-10 px-4 rounded-xl shadow-md shadow-indigo-600/20 font-semibold w-full sm:w-auto"
+            >
+              <Plus className="w-4 h-4 mr-2" /> Create Template
+            </Button>
           )}
+        </header>
 
-          <div className="relative">
-            <button onClick={() => setIsNotifOpen(!isNotifOpen)} className="relative p-2 hover:bg-slate-800 rounded-full transition-colors focus:outline-none">
-              <Bell className="w-5 h-5 text-slate-300" />
-              {unreadCount > 0 && <span className="absolute top-0 right-0 bg-red-500 text-white text-[10px] font-bold h-4 w-4 rounded-full flex items-center justify-center border-2 border-slate-900">{unreadCount}</span>}
+        {/* NAVIGATION PILLS + FILTER TOOLBAR */}
+        <div className="bg-white rounded-2xl border border-slate-200/70 shadow-sm p-3 md:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto [&::-webkit-scrollbar]:hidden">
+            <button
+              onClick={() => setActiveTab("pending")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs md:text-sm font-semibold transition-all whitespace-nowrap ${
+                activeTab === "pending"
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <CheckSquare className="w-4 h-4" /> Active Checklists
             </button>
-            {isNotifOpen && (
-              <div className="absolute right-[-40px] md:right-0 mt-3 w-[300px] md:w-80 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden text-slate-800 z-50">
-                <div className="p-3 md:p-4 bg-slate-50 border-b border-slate-100 font-semibold flex justify-between items-center">
-                  <span className="text-sm md:text-base">Notifications <span className="text-xs font-normal text-slate-500 ml-1">({unreadCount})</span></span>
-                  {notifications.length > 0 && (
-                    <button onClick={clearAllNotifications} className="text-[10px] text-red-600 hover:text-red-800 font-bold uppercase tracking-wider">
-                      Clear All
-                    </button>
-                  )}
-                </div>
-                <div className="max-h-[60vh] md:max-h-80 overflow-y-auto">
-                  {notifications.length === 0 ? (
-                    <div className="p-8 text-sm text-slate-500 text-center">You have no notifications.</div>
-                  ) : (
-                    notifications.map((n: any) => (
-                      <div key={n.id} onClick={() => markAsRead(n.id)} className={`p-4 border-b border-slate-50 cursor-pointer hover:bg-slate-50 transition-colors ${!n.isRead ? 'bg-blue-50/30' : ''}`}>
-                        <div className="flex justify-between items-start mb-1">
-                          <h4 className={`text-sm pr-2 ${!n.isRead ? 'font-bold text-blue-900' : 'font-medium text-slate-700'}`}>{n.title}</h4>
-                          <div className="flex items-center gap-2 shrink-0">
-                            {!n.isRead ? <span className="h-2 w-2 bg-blue-600 rounded-full mt-0.5"></span> : <CheckCircle2 className="w-3 h-3 text-emerald-500" />}
-                            <button onClick={(e) => clearNotification(e, n.id)} className="p-1 hover:bg-red-100 text-slate-400 hover:text-red-600 rounded transition-colors">
-                              <X className="w-3 h-3" />
-                            </button>
-                          </div>
-                        </div>
-                        {n.description && <p className={`text-xs ${!n.isRead ? 'text-slate-700' : 'text-slate-500'} mb-2`}>{n.description}</p>}
-                        {n.dueDate && <div className="text-[10px] font-semibold text-amber-700 bg-amber-100 inline-block px-2 py-1 rounded">Due: {new Date(n.dueDate).toLocaleString()}</div>}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+
+            <button
+              onClick={() => setActiveTab("history")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs md:text-sm font-semibold transition-all whitespace-nowrap ${
+                activeTab === "history"
+                  ? "bg-white text-indigo-700 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <History className="w-4 h-4" /> Submission History
+            </button>
+
+            {isAdmin && (
+              <button
+                onClick={() => setActiveTab("templates")}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs md:text-sm font-semibold transition-all whitespace-nowrap ${
+                  activeTab === "templates"
+                    ? "bg-white text-indigo-700 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <FileEdit className="w-4 h-4" /> Manage Templates
+              </button>
             )}
           </div>
-          <Button variant="outline" onClick={handleLogout} className="border-slate-700 bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 h-9 hidden md:flex">
-            <LogOut className="w-4 h-4 mr-2" /> Sign Out
-          </Button>
-        </div>
-      </header>
 
-      {/* APP BODY */}
-      <div className="flex flex-1 overflow-hidden relative">
-        
-        {/* MOBILE OVERLAY BACKDROP */}
-        {isMobileMenuOpen && (
-          <div className="fixed inset-0 bg-slate-900/60 z-40 md:hidden backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)} />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative sm:w-60">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  activeTab === "history" ? "Search logs or staff..." : "Search checklists..."
+                }
+                className="pl-9 h-9 rounded-xl bg-slate-50 border-slate-200 text-xs focus-visible:ring-indigo-500"
+              />
+            </div>
+
+            <Select value={frequencyFilter} onValueChange={setFrequencyFilter}>
+              <SelectTrigger className="w-full sm:w-[140px] h-9 rounded-xl bg-slate-50 border-slate-200 text-xs font-semibold text-slate-700 focus:ring-indigo-500">
+                <SelectValue placeholder="Frequency" />
+              </SelectTrigger>
+              <SelectContent className="bg-white rounded-xl shadow-xl border-slate-100">
+                <SelectItem value="All">All Frequencies</SelectItem>
+                <SelectItem value="Daily">Daily</SelectItem>
+                <SelectItem value="Weekly">Weekly</SelectItem>
+                <SelectItem value="Monthly">Monthly</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {/* TAB 1: ACTIVE CHECKLISTS */}
+        {activeTab === "pending" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
+            {loading ? (
+              <div className="col-span-full py-12 text-center text-sm text-slate-400">
+                Loading checklists...
+              </div>
+            ) : filteredTemplates.length === 0 ? (
+              <div className="col-span-full bg-white rounded-2xl border border-dashed border-slate-200 p-12 text-center">
+                <ClipboardCheck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <p className="text-sm font-medium text-slate-500">
+                  No checklists match your current context or filter.
+                </p>
+              </div>
+            ) : (
+              filteredTemplates.map((tpl) => {
+                const taskList = parseTasks(tpl.tasks)
+                const latestLog = logs.find((l) => l.templateId === tpl.id)
+
+                return (
+                  <Card
+                    key={tpl.id}
+                    className="bg-white border border-slate-200/70 rounded-2xl shadow-sm hover:shadow-md hover:border-indigo-200 transition-all flex flex-col justify-between overflow-hidden"
+                  >
+                    <CardContent className="p-5 md:p-6 flex flex-col flex-1">
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${frequencyBadgeClass(
+                            tpl.frequency
+                          )}`}
+                        >
+                          {tpl.frequency}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 font-medium truncate max-w-[140px]">
+                          <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate">{tpl.property?.name || "Global"}</span>
+                        </span>
+                      </div>
+
+                      <h3 className="text-base md:text-lg font-bold text-slate-900 mb-1.5 leading-snug">
+                        {tpl.title}
+                      </h3>
+                      <p className="text-xs md:text-sm text-slate-500 mb-4 line-clamp-2 flex-1">
+                        {tpl.description || "Standard operational walkthrough checklist."}
+                      </p>
+
+                      <div className="flex items-center justify-between text-xs text-slate-500 pt-3 pb-4 border-t border-slate-100">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                          <ListChecks className="w-3.5 h-3.5 text-indigo-600" />
+                          {taskList.length} {taskList.length === 1 ? "Task" : "Tasks"}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {latestLog
+                            ? `Last: ${new Date(latestLog.date).toLocaleDateString()}`
+                            : "Not logged yet"}
+                        </span>
+                      </div>
+
+                      <Button
+                        onClick={() => openExecuteModal(tpl)}
+                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl h-10 font-semibold shadow-sm shadow-indigo-600/20"
+                      >
+                        Execute Checklist
+                      </Button>
+                    </CardContent>
+                  </Card>
+                )
+              })
+            )}
+          </div>
         )}
 
-        {/* RESPONSIVE OFF-CANVAS SIDEBAR */}
-        <aside className={`${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:relative z-50 w-64 h-[calc(100vh-4rem)] md:h-auto bg-slate-800 text-white p-6 flex flex-col transition-transform duration-300 ease-in-out`}>
-          <div className="flex justify-between items-center md:hidden mb-6 pb-4 border-b border-slate-700">
-            <span className="font-bold tracking-wider text-slate-300">MENU</span>
-            <button className="text-slate-400 hover:text-white focus:outline-none" onClick={() => setIsMobileMenuOpen(false)}>
-              <X className="w-6 h-6" />
-            </button>
-          </div>
+        {/* TAB 2: SUBMISSION HISTORY */}
+        {activeTab === "history" && (
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
+            {loading ? (
+              <div className="py-12 text-center text-sm text-slate-400">Loading history...</div>
+            ) : filteredLogs.length === 0 ? (
+              <div className="py-12 text-center text-sm text-slate-400">
+                No checklist submissions found matching your criteria.
+              </div>
+            ) : (
+              <div className="overflow-x-auto w-full">
+                <Table className="min-w-[720px] w-full">
+                  <TableHeader>
+                    <TableRow className="border-b border-slate-100 bg-slate-50/50 hover:bg-slate-50/50">
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Date / Time
+                      </TableHead>
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Checklist Name
+                      </TableHead>
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Submitted By
+                      </TableHead>
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Completion
+                      </TableHead>
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Notes
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredLogs.map((log) => {
+                      const responses = parseResponses(log.responses)
+                      const totalTasks = Object.keys(responses).length
+                      const completedTasks = Object.values(responses).filter(Boolean).length
+                      const isComplete = totalTasks > 0 && completedTasks === totalTasks
 
-          {/* MOBILE CONTEXT SWITCHER */}
-          {(isAdmin || userRole === 'Super_Admin') && (
-            <div className="md:hidden mb-6">
-              <Label className="text-xs text-slate-400 mb-2 block">Property Filter</Label>
-              <Select value={activeProperty} onValueChange={handleContextSwitch}>
-                <SelectTrigger className="w-full h-10 bg-slate-700 border-slate-600 text-white">
-                  <SelectValue placeholder="Select Property Context" />
-                </SelectTrigger>
-                <SelectContent className="bg-white">
-                  {userRole === 'Super_Admin' && <SelectItem value="All" className="font-bold text-slate-800">Globally (All Properties)</SelectItem>}
-                  {allowedProperties.map(p => (
-                    <SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          <nav className="space-y-4 overflow-y-auto flex-1">
-            <Link to="/dashboard" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/dashboard') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Dashboard</Link>
-            <Link to="/tickets" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/tickets') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Tickets</Link>
-            <Link to="/projects" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/projects') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Projects</Link>
-            <Link to="/checklists" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/checklists') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Routine Checklists</Link>
-            <Link to="/resources" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/resources') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Resource Hub</Link>
-            <Link to="/hotels" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/hotels') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Hotel Details</Link>
-            <Link to="/contacts" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/contacts') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Directory</Link>
-            
-            {(userRole === 'Admin' || userRole === 'Super_Admin') && (
-              <>
-                <Link to="/users" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/users') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>User Management</Link>
-                <Link to="/amc" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/amc') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>AMC & Licenses</Link>
-                <Link to="/reports" onClick={() => setIsMobileMenuOpen(false)} className={`block ${window.location.pathname.includes('/reports') ? 'text-white font-medium' : 'text-slate-400 hover:text-slate-300'}`}>Reports & Exports</Link>
-              </>
-            )}
-            
-            {userRole === 'Super_Admin' && (
-              <Link to="/settings" onClick={() => setIsMobileMenuOpen(false)} className={`block mt-6 pt-4 border-t border-slate-700 ${window.location.pathname.includes('/settings') ? 'text-amber-400 font-bold' : 'text-amber-500 font-medium hover:text-amber-400'}`}>Super Admin Console</Link>
-            )}
-
-            {/* Mobile Logout */}
-            <button onClick={handleLogout} className="md:hidden flex items-center text-red-400 hover:text-red-300 mt-6 pt-4 border-t border-slate-700 w-full text-left font-medium">
-              <LogOut className="w-4 h-4 mr-2" /> Sign Out
-            </button>
-          </nav>
-        </aside>
-
-        {/* MOBILE-OPTIMIZED MAIN CONTENT */}
-        <main className="flex-1 p-4 md:p-8 overflow-y-auto overflow-x-hidden w-full">
-          <header className="mb-6 md:mb-8">
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900">Routine Checklists</h1>
-            <p className="text-xs md:text-sm text-slate-500">Track and log daily, weekly, and monthly IT operations.</p>
-          </header>
-
-          {/* MOBILE SCROLLABLE TABS */}
-          <div className="flex overflow-x-auto whitespace-nowrap border-b border-slate-200 mb-6 pb-1 md:pb-0 [&::-webkit-scrollbar]:hidden">
-            <button onClick={() => setActiveTab("pending")} className={`flex items-center gap-2 px-4 md:px-6 py-3 text-xs md:text-sm font-bold transition-colors shrink-0 ${activeTab === "pending" ? 'bg-white text-indigo-700 border-b-2 border-indigo-600' : 'bg-transparent text-slate-500 hover:bg-white hover:text-slate-700'}`}><CheckSquare className="w-4 h-4"/> Active Checklists</button>
-            <button onClick={() => setActiveTab("history")} className={`flex items-center gap-2 px-4 md:px-6 py-3 text-xs md:text-sm font-bold transition-colors shrink-0 ${activeTab === "history" ? 'bg-white text-indigo-700 border-b-2 border-indigo-600' : 'bg-transparent text-slate-500 hover:bg-white hover:text-slate-700'}`}><History className="w-4 h-4"/> Submission History</button>
-            {isAdmin && (
-              <button onClick={() => setActiveTab("templates")} className={`flex items-center gap-2 px-4 md:px-6 py-3 text-xs md:text-sm font-bold transition-colors shrink-0 ${activeTab === "templates" ? 'bg-white text-indigo-700 border-b-2 border-indigo-600' : 'bg-transparent text-slate-500 hover:bg-white hover:text-slate-700'}`}><FileEdit className="w-4 h-4"/> Manage Templates</button>
-            )}
-          </div>
-
-          {/* TAB 1: ACTIVE CHECKLISTS */}
-          {activeTab === "pending" && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-              {templates.map(tpl => (
-                <Card key={tpl.id} className="bg-white border-slate-200 hover:shadow-md transition-all">
-                  <CardHeader className="pb-2 p-4 md:p-6">
-                    <div className="flex justify-between items-start mb-2">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${tpl.frequency === 'Daily' ? 'bg-emerald-100 text-emerald-700' : tpl.frequency === 'Weekly' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700'}`}>{tpl.frequency}</span>
-                      <span className="text-[10px] md:text-xs text-slate-400 font-medium truncate max-w-[120px]">{tpl.property?.name || 'Global'}</span>
-                    </div>
-                    <CardTitle className="text-base md:text-lg text-slate-900">{tpl.title}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-4 pt-0 md:p-6 md:pt-0">
-                    <p className="text-xs md:text-sm text-slate-500 mb-4 h-8 md:h-10 line-clamp-2">{tpl.description}</p>
-                    <div className="text-xs text-slate-400 font-semibold mb-4"><ListChecks className="w-3 h-3 inline mr-1" /> {JSON.parse(tpl.tasks).length} Tasks</div>
-                    <Button onClick={() => openExecuteModal(tpl)} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white">Execute Checklist</Button>
-                  </CardContent>
-                </Card>
-              ))}
-              {templates.length === 0 && <div className="col-span-full p-8 md:p-12 text-center text-sm md:text-base text-slate-500">No checklists assigned to your current context.</div>}
-            </div>
-          )}
-
-          {/* TAB 2: HISTORY */}
-          {activeTab === "history" && (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden max-w-full">
-              {logs.length === 0 ? (
-                <div className="p-8 md:p-12 text-center text-sm md:text-base text-slate-500">No checklist history found in this context.</div>
-              ) : (
-                <div className="overflow-x-auto w-full">
-                  <Table className="min-w-[600px] md:min-w-[800px] w-full">
-                    <TableHeader className="bg-slate-50">
-                      <TableRow>
-                        <TableHead>Date / Time</TableHead>
-                        <TableHead>Checklist Name</TableHead>
-                        <TableHead>Submitted By</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Notes</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {logs.map((log) => {
-                        const responses = JSON.parse(log.responses)
-                        const totalTasks = Object.keys(responses).length
-                        const completedTasks = Object.values(responses).filter(Boolean).length
-                        const isComplete = completedTasks === totalTasks
-
-                        return (
-                          <TableRow key={log.id} className="text-xs md:text-sm">
-                            <TableCell className="font-medium text-slate-900 whitespace-nowrap">{new Date(log.date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</TableCell>
-                            <TableCell className="text-slate-700 font-medium truncate max-w-[150px] md:max-w-none">{log.template?.title}</TableCell>
-                            <TableCell className="text-slate-500">{getDisplayName(log.user)}</TableCell>
-                            <TableCell>
-                              <span className={`px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[10px] md:text-xs font-semibold whitespace-nowrap ${isComplete ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                                {completedTasks} / {totalTasks} Completed
+                      return (
+                        <TableRow
+                          key={log.id}
+                          className="border-b border-slate-50 hover:bg-slate-50/80 transition-colors"
+                        >
+                          <TableCell className="px-5 py-3.5 font-medium text-slate-800 text-xs md:text-sm whitespace-nowrap">
+                            {new Date(log.date).toLocaleString([], {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </TableCell>
+                          <TableCell className="px-5 py-3.5">
+                            <div className="font-semibold text-slate-900 text-sm">
+                              {log.template?.title || "Archived Checklist"}
+                            </div>
+                            {log.template?.frequency && (
+                              <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                                {log.template.frequency}
                               </span>
-                            </TableCell>
-                            <TableCell className="text-[10px] md:text-xs text-slate-500 max-w-[150px] md:max-w-[200px] truncate">{log.notes || "-"}</TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: MANAGE TEMPLATES (Admin) */}
-          {isAdmin && activeTab === "templates" && (
-            <div>
-              <div className="flex justify-end mb-4">
-                <Button onClick={() => { resetTemplateForm(); setIsTemplateOpen(true); }} className="bg-indigo-600 text-white"><Plus className="w-4 h-4 mr-2" /> Create Template</Button>
-              </div>
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden max-w-full">
-                {templates.length === 0 ? (
-                  <div className="p-8 md:p-12 text-center text-sm md:text-base text-slate-500">No templates found in this context.</div>
-                ) : (
-                  <div className="overflow-x-auto w-full">
-                    <Table className="min-w-[600px] md:min-w-[800px] w-full">
-                      <TableHeader className="bg-slate-50">
-                        <TableRow>
-                          <TableHead>Title</TableHead>
-                          <TableHead>Frequency</TableHead>
-                          <TableHead>Location</TableHead>
-                          <TableHead>Tasks</TableHead>
-                          <TableHead className="text-right">Actions</TableHead>
+                            )}
+                          </TableCell>
+                          <TableCell className="px-5 py-3.5 text-slate-600 text-sm font-medium">
+                            {getDisplayName(log.user)}
+                          </TableCell>
+                          <TableCell className="px-5 py-3.5">
+                            <span
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border ${
+                                isComplete
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-100"
+                                  : "bg-amber-50 text-amber-700 border-amber-100"
+                              }`}
+                            >
+                              {completedTasks} / {totalTasks} Completed
+                            </span>
+                          </TableCell>
+                          <TableCell className="px-5 py-3.5 text-xs text-slate-500 max-w-[240px] truncate">
+                            {log.notes || "—"}
+                          </TableCell>
                         </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {templates.map((tpl) => (
-                          <TableRow key={tpl.id} className="text-xs md:text-sm">
-                            <TableCell className="font-bold text-slate-900 truncate max-w-[150px] md:max-w-none">{tpl.title}</TableCell>
-                            <TableCell><span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] md:text-xs font-semibold">{tpl.frequency}</span></TableCell>
-                            <TableCell className="text-slate-500">{tpl.property?.name || 'Global'}</TableCell>
-                            <TableCell className="text-slate-500">{JSON.parse(tpl.tasks).length} tasks</TableCell>
-                            <TableCell className="text-right">
-                              <Button variant="ghost" size="sm" onClick={() => openEditTemplate(tpl)} className="text-blue-600 p-1 md:p-2"><Edit className="w-4 h-4" /></Button>
-                              <AlertDialog>
-                                <AlertDialogTrigger asChild><Button variant="ghost" size="sm" className="text-red-600 p-1 md:p-2 ml-1"><Trash2 className="w-4 h-4" /></Button></AlertDialogTrigger>
-                                <AlertDialogContent className="w-[90vw] max-w-[400px] bg-white rounded-xl">
-                                  <AlertDialogHeader><AlertDialogTitle>Delete Template?</AlertDialogTitle><AlertDialogDescription className="text-xs md:text-sm">This removes the template. Past logs will be preserved but detached.</AlertDialogDescription></AlertDialogHeader>
-                                  <AlertDialogFooter className="mt-4">
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction className="bg-red-600 text-white hover:bg-red-700" onClick={() => handleDeleteTemplate(tpl.id)}>Delete</AlertDialogAction>
-                                  </AlertDialogFooter>
-                                </AlertDialogContent>
-                              </AlertDialog>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
+                      )
+                    })}
+                  </TableBody>
+                </Table>
               </div>
-            </div>
-          )}
-        </main>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: MANAGE TEMPLATES (Admin) */}
+        {isAdmin && activeTab === "templates" && (
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
+            {loading ? (
+              <div className="py-12 text-center text-sm text-slate-400">Loading templates...</div>
+            ) : filteredTemplates.length === 0 ? (
+              <div className="py-12 text-center text-sm text-slate-400">
+                No templates found in this context.
+              </div>
+            ) : (
+              <div className="overflow-x-auto w-full">
+                <Table className="min-w-[720px] w-full">
+                  <TableHeader>
+                    <TableRow className="border-b border-slate-100 bg-slate-50/50 hover:bg-slate-50/50">
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Title
+                      </TableHead>
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Frequency
+                      </TableHead>
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Location
+                      </TableHead>
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider">
+                        Tasks
+                      </TableHead>
+                      <TableHead className="font-semibold text-slate-500 h-11 px-5 text-[11px] uppercase tracking-wider text-right">
+                        Actions
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredTemplates.map((tpl) => (
+                      <TableRow
+                        key={tpl.id}
+                        className="border-b border-slate-50 hover:bg-slate-50/80 transition-colors"
+                      >
+                        <TableCell className="px-5 py-3.5">
+                          <div className="font-semibold text-slate-900 text-sm">{tpl.title}</div>
+                          {tpl.description && (
+                            <div className="text-xs text-slate-500 truncate max-w-[280px] mt-0.5">
+                              {tpl.description}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="px-5 py-3.5">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${frequencyBadgeClass(
+                              tpl.frequency
+                            )}`}
+                          >
+                            {tpl.frequency}
+                          </span>
+                        </TableCell>
+                        <TableCell className="px-5 py-3.5 text-slate-600 text-sm font-medium">
+                          {tpl.property?.name || "Global"}
+                        </TableCell>
+                        <TableCell className="px-5 py-3.5 text-slate-600 text-sm font-medium">
+                          {parseTasks(tpl.tasks).length} tasks
+                        </TableCell>
+                        <TableCell className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditTemplate(tpl)}
+                              className="h-8 w-8 p-0 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                              title="Edit template"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 w-8 p-0 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                                  title="Delete template"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent className="w-[90vw] max-w-[400px] bg-white rounded-2xl border-none shadow-2xl p-6">
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle className="text-lg font-bold text-slate-900">
+                                    Delete Template?
+                                  </AlertDialogTitle>
+                                  <AlertDialogDescription className="text-sm text-slate-500">
+                                    This removes{" "}
+                                    <span className="font-semibold text-slate-700">{tpl.title}</span>.
+                                    Past logs will be preserved or detached based on database settings.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter className="mt-4 gap-2">
+                                  <AlertDialogCancel className="rounded-xl border-slate-200">
+                                    Cancel
+                                  </AlertDialogCancel>
+                                  <AlertDialogAction
+                                    className="bg-red-600 text-white hover:bg-red-700 rounded-xl"
+                                    onClick={() => handleDeleteTemplate(tpl.id)}
+                                  >
+                                    Delete
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* CREATE/EDIT TEMPLATE MODAL */}
-      <Dialog open={isTemplateOpen} onOpenChange={(open) => { setIsTemplateOpen(open); if(!open) resetTemplateForm(); }}>
-        <DialogContent className="w-[90vw] max-w-[550px] bg-white max-h-[90vh] flex flex-col p-4 md:p-6 rounded-xl">
-          <DialogHeader><DialogTitle>{editTemplateId ? 'Edit Checklist Template' : 'Build Checklist Template'}</DialogTitle></DialogHeader>
-          
-          <div className="overflow-y-auto pr-2 py-2 md:py-4 flex-1">
+      {/* CREATE / EDIT TEMPLATE MODAL */}
+      <Dialog
+        open={isTemplateOpen}
+        onOpenChange={(open) => {
+          setIsTemplateOpen(open)
+          if (!open) resetTemplateForm()
+        }}
+      >
+        <DialogContent className="w-[90vw] max-w-[560px] bg-white max-h-[90vh] flex flex-col p-6 rounded-2xl border-none shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-slate-900">
+              {editTemplateId ? "Edit Checklist Template" : "Build Checklist Template"}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Define recurring operational tasks and assign them globally or to a specific property.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="overflow-y-auto pr-1 py-3 flex-1">
             <form id="templateForm" onSubmit={handleSaveTemplate} className="space-y-4">
-              <div className="space-y-2"><Label>Checklist Title *</Label><Input required placeholder="e.g., Server Room Daily Walkthrough" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-              <div className="space-y-2"><Label>Description</Label><Textarea placeholder="Instructions for the team..." value={description} onChange={(e) => setDescription(e.target.value)} /></div>
-              
+              <div className="space-y-2">
+                <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  Checklist Title *
+                </Label>
+                <Input
+                  required
+                  placeholder="e.g., Server Room Daily Walkthrough"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="h-10 rounded-xl bg-slate-50 border-slate-200 focus-visible:ring-indigo-500"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  Description
+                </Label>
+                <Textarea
+                  placeholder="Instructions for the team..."
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="h-20 rounded-xl bg-slate-50 border-slate-200 focus-visible:ring-indigo-500 resize-none"
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2"><Label>Frequency *</Label>
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Frequency *
+                  </Label>
                   <Select required value={frequency} onValueChange={setFrequency}>
-                    <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
-                    <SelectContent className="bg-white"><SelectItem value="Daily">Daily</SelectItem><SelectItem value="Weekly">Weekly</SelectItem><SelectItem value="Monthly">Monthly</SelectItem></SelectContent>
+                    <SelectTrigger className="h-10 rounded-xl bg-slate-50 border-slate-200 focus:ring-indigo-500">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white rounded-xl shadow-xl border-slate-100">
+                      <SelectItem value="Daily">Daily</SelectItem>
+                      <SelectItem value="Weekly">Weekly</SelectItem>
+                      <SelectItem value="Monthly">Monthly</SelectItem>
+                    </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2"><Label>Assign to Location</Label>
+
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Assign to Location
+                  </Label>
                   <Select value={propertyId} onValueChange={setPropertyId}>
-                    <SelectTrigger className="bg-white"><SelectValue /></SelectTrigger>
-                    <SelectContent className="bg-white">
-                      {userRole === 'Super_Admin' && <SelectItem value="Global">Global / All Properties</SelectItem>}
-                      {allowedProperties.map(p => <SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>)}
+                    <SelectTrigger className="h-10 rounded-xl bg-slate-50 border-slate-200 focus:ring-indigo-500">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-white rounded-xl shadow-xl border-slate-100">
+                      {userRole === "Super_Admin" && (
+                        <SelectItem value="Global">Global / All Properties</SelectItem>
+                      )}
+                      {allowedProperties.map((p) => (
+                        <SelectItem key={p.id} value={p.id.toString()}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
 
               <div className="pt-4 border-t border-slate-100">
-                <div className="flex justify-between items-center mb-2">
-                  <Label>Tasks / Action Items</Label>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setTasks([...tasks, ""])} className="h-7 text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50"><Plus className="w-3 h-3 mr-1" /> Add Task</Button>
+                <div className="flex justify-between items-center mb-3">
+                  <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Tasks / Action Items
+                  </Label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setTasks([...tasks, ""])}
+                    className="h-8 text-xs rounded-lg border-indigo-200 text-indigo-700 hover:bg-indigo-50 font-semibold"
+                  >
+                    <Plus className="w-3.5 h-3.5 mr-1" /> Add Task
+                  </Button>
                 </div>
+
                 <div className="space-y-2">
                   {tasks.map((task, idx) => (
                     <div key={idx} className="flex items-center gap-2">
-                      <div className="bg-slate-100 px-2.5 py-1.5 rounded text-xs font-bold text-slate-400 shrink-0">{idx + 1}</div>
-                      <Input required placeholder="e.g., Check AC temperature" value={task} onChange={(e) => { const newTasks = [...tasks]; newTasks[idx] = e.target.value; setTasks(newTasks); }} className="text-sm" />
-                      <Button type="button" variant="ghost" size="icon" onClick={() => setTasks(tasks.filter((_, i) => i !== idx))} disabled={tasks.length === 1} className="text-red-500 hover:bg-red-50 hover:text-red-700 shrink-0"><Trash2 className="w-4 h-4" /></Button>
+                      <div className="bg-slate-100 w-7 h-9 rounded-lg flex items-center justify-center text-xs font-bold text-slate-500 shrink-0">
+                        {idx + 1}
+                      </div>
+                      <Input
+                        required
+                        placeholder="e.g., Check AC temperature"
+                        value={task}
+                        onChange={(e) => {
+                          const newTasks = [...tasks]
+                          newTasks[idx] = e.target.value
+                          setTasks(newTasks)
+                        }}
+                        className="h-9 rounded-xl bg-slate-50 border-slate-200 text-sm focus-visible:ring-indigo-500"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setTasks(tasks.filter((_, i) => i !== idx))}
+                        disabled={tasks.length === 1}
+                        className="h-9 w-9 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600 shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
                     </div>
                   ))}
                 </div>
               </div>
             </form>
           </div>
-          
+
           <div className="pt-4 border-t border-slate-100 mt-auto shrink-0">
-            <Button type="submit" form="templateForm" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white">Save Template</Button>
+            <Button
+              type="submit"
+              form="templateForm"
+              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white h-11 rounded-xl shadow-lg shadow-indigo-600/20 font-bold tracking-wide"
+            >
+              Save Template
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
 
       {/* EXECUTE CHECKLIST MODAL */}
       <Dialog open={isExecuteOpen} onOpenChange={setIsExecuteOpen}>
-        <DialogContent className="w-[90vw] max-w-[500px] bg-white p-4 md:p-6 rounded-xl max-h-[90vh] flex flex-col">
-          <DialogHeader className="shrink-0"><DialogTitle>{executingTemplate?.title}</DialogTitle><DialogDescription className="text-xs md:text-sm">{executingTemplate?.description}</DialogDescription></DialogHeader>
-          
-          <form onSubmit={handleExecuteSubmit} className="space-y-4 md:space-y-6 mt-2 md:mt-4 overflow-y-auto pr-2 flex-1">
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 md:p-4 space-y-3">
-              {executingTemplate && JSON.parse(executingTemplate.tasks).map((task: string, idx: number) => (
-                <div key={idx} className="flex items-start gap-3 bg-white p-3 rounded border border-slate-100 shadow-sm transition-colors hover:border-indigo-200 cursor-pointer" onClick={() => setTaskResponses({ ...taskResponses, [task]: !taskResponses[task] })}>
-                  <input type="checkbox" checked={taskResponses[task] || false} onChange={() => {}} className="w-5 h-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600 mt-0.5 cursor-pointer shrink-0" />
-                  <Label className={`cursor-pointer leading-snug text-sm ${taskResponses[task] ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{task}</Label>
-                </div>
-              ))}
+        <DialogContent className="w-[90vw] max-w-[520px] bg-white p-6 rounded-2xl border-none shadow-2xl max-h-[90vh] flex flex-col">
+          <DialogHeader className="shrink-0">
+            <div className="flex items-center justify-between gap-2 pr-6">
+              <DialogTitle className="text-xl font-bold text-slate-900">
+                {executingTemplate?.title}
+              </DialogTitle>
+              <span className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-full shrink-0">
+                {checkedExecutionCount} / {executingTasks.length}
+              </span>
+            </div>
+            {executingTemplate?.description && (
+              <DialogDescription className="text-xs text-slate-500">
+                {executingTemplate.description}
+              </DialogDescription>
+            )}
+          </DialogHeader>
+
+          {/* Progress Bar */}
+          {executingTasks.length > 0 && (
+            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1 shrink-0">
+              <div
+                className="h-full bg-emerald-500 transition-all duration-300"
+                style={{ width: `${Math.round((checkedExecutionCount / executingTasks.length) * 100)}%` }}
+              />
+            </div>
+          )}
+
+          <form onSubmit={handleExecuteSubmit} className="space-y-5 mt-3 overflow-y-auto pr-1 flex-1">
+            <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 space-y-2.5">
+              {executingTasks.map((task: string, idx: number) => {
+                const isChecked = !!taskResponses[task]
+                return (
+                  <div
+                    key={idx}
+                    onClick={() => setTaskResponses({ ...taskResponses, [task]: !isChecked })}
+                    className={`flex items-start gap-3 p-3 rounded-xl border transition-all cursor-pointer ${
+                      isChecked
+                        ? "bg-emerald-50/60 border-emerald-200"
+                        : "bg-white border-slate-200/70 hover:border-indigo-300"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => {}}
+                      className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 mt-0.5 cursor-pointer shrink-0"
+                    />
+                    <span
+                      className={`text-sm leading-snug select-none ${
+                        isChecked ? "text-slate-400 line-through" : "text-slate-800 font-medium"
+                      }`}
+                    >
+                      {task}
+                    </span>
+                  </div>
+                )
+              })}
             </div>
 
-            <div className="space-y-2"><Label>Completion Notes (Optional)</Label><Textarea placeholder="Any issues found during the check?" value={executionNotes} onChange={(e) => setExecutionNotes(e.target.value)} className="h-20" /></div>
-            <Button type="submit" className="w-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-md">Submit Log</Button>
+            <div className="space-y-2">
+              <Label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                Completion Notes (Optional)
+              </Label>
+              <Textarea
+                placeholder="Any issues or observations found during the check?"
+                value={executionNotes}
+                onChange={(e) => setExecutionNotes(e.target.value)}
+                className="h-20 rounded-xl bg-slate-50 border-slate-200 focus-visible:ring-indigo-500 resize-none"
+              />
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white h-11 rounded-xl shadow-lg shadow-emerald-600/20 font-bold tracking-wide"
+            >
+              Submit Checklist Log
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </AppLayout>
   )
 }

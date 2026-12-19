@@ -11,6 +11,20 @@ const bcrypt = require('bcryptjs');
 const { GoogleGenAI } = require('@google/genai');
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
+// Email Engine & Utilities
+const { encrypt } = require('./utils/encryption');
+const { detectEmailSettings } = require('./utils/emailDetector');
+const {
+    startEmailPolling,
+    initializeMailboxBaseline,
+    syncMailbox,
+    processInboundEmail,
+    sendTicketCreatedEmail,
+    sendTicketReplyEmail,
+    sendTicketStatusEmail,
+    testEmailConfig
+} = require('./services/emailService');
+
 // ==========================================
 // DATABASE CONFIGURATION
 // ==========================================
@@ -26,6 +40,16 @@ const JWT_SECRET = 'my-super-secret-key-12345';
 
 // Helper to strip soft-removal suffix from emails in audit trails
 const cleanEmail = (email) => (email ? email.split('__removed_')[0] : 'Unknown');
+
+// Helper to resolve allowed property IDs for non-Super Admins
+const getAllowedPropertyIds = (user) => {
+    let allowedProps = user.propertyId ? [user.propertyId] : [];
+    const perms = user.permissions ? JSON.parse(user.permissions) : {};
+    if (Array.isArray(perms.multi_property)) {
+        allowedProps = [...new Set([...allowedProps, ...perms.multi_property.map(Number)])];
+    }
+    return allowedProps;
+};
 
 // Standard Middleware
 app.use(express.json());
@@ -55,6 +79,22 @@ app.use('/uploads', express.static(legacyUploadDir));
 // Auto-prefix legacy "/uploads/..." database URLs to "/api/uploads/..."
 const normalizeUploadUrl = (url) =>
     url && url.startsWith('/uploads/') ? `/api${url}` : url;
+
+// Helper to safely delete an uploaded file from disk
+const deleteUploadedFile = (fileUrl) => {
+    if (!fileUrl) return;
+    const fileName = path.basename(fileUrl);
+    for (const dir of [uploadDir, legacyUploadDir]) {
+        const fullPath = path.join(dir, fileName);
+        if (fs.existsSync(fullPath)) {
+            try {
+                fs.unlinkSync(fullPath);
+            } catch (err) {
+                console.error(`Failed to delete file ${fullPath}:`, err.message);
+            }
+        }
+    }
+};
 
 // ==========================================
 // JWT PROTECTION MIDDLEWARE
@@ -97,7 +137,8 @@ app.post('/api/auth/setup', async (req, res) => {
                 email: 'admin@corporate.com',
                 password: hashedPassword,
                 role: 'Super_Admin',
-                status: 'Active'
+                status: 'Active',
+                accountSource: 'PORTAL'
             }
         });
         res.json({ message: "Test user created!", user });
@@ -139,14 +180,100 @@ app.post('/api/auth/login', async (req, res) => {
 
         res.json({
             message: "Logged in successfully",
-            token, role: user.role,
+            token,
+            role: user.role,
             userId: user.id,
+            propertyId: user.propertyId,
             email: user.email,
-            username: user.username
+            username: user.username,
+            firstName: user.firstName,
+            lastName: user.lastName
         });
     } catch (error) {
         console.error("BACKEND CRASH:", error);
         res.status(500).json({ error: "Internal Server Error", details: error.message });
+    }
+});
+
+// ==========================================
+// SELF-SERVICE USER PROFILE & PASSWORD
+// ==========================================
+app.get('/api/profile', requireAuth, async (req, res) => {
+    try {
+        const user = await prisma.user.findUnique({
+            where: { id: req.user.id },
+            select: {
+                id: true,
+                username: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                phone: true,
+                role: true,
+                propertyId: true
+            }
+        });
+        if (!user) return res.status(404).json({ error: "User not found" });
+        res.json(user);
+    } catch (error) {
+        console.error("PROFILE FETCH ERROR:", error);
+        res.status(500).json({ error: "Failed to load profile" });
+    }
+});
+
+app.put('/api/profile', requireAuth, async (req, res) => {
+    try {
+        const { firstName, lastName, phone } = req.body;
+        const updated = await prisma.user.update({
+            where: { id: req.user.id },
+            data: {
+                firstName: typeof firstName === 'string' && firstName.trim() ? firstName.trim() : null,
+                lastName: typeof lastName === 'string' && lastName.trim() ? lastName.trim() : null,
+                phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null
+            },
+            select: {
+                id: true,
+                username: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                phone: true,
+                role: true,
+                propertyId: true
+            }
+        });
+        res.json(updated);
+    } catch (error) {
+        console.error("PROFILE UPDATE ERROR:", error);
+        res.status(500).json({ error: "Failed to update profile" });
+    }
+});
+
+app.put('/api/profile/password', requireAuth, async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body;
+        if (!currentPassword || !newPassword || newPassword.length < 6) {
+            return res.status(400).json({ error: "New password must be at least 6 characters." });
+        }
+
+        const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+        if (!user) return res.status(404).json({ error: "User not found" });
+
+        const isMatch = await bcrypt.compare(currentPassword, user.password);
+        if (!isMatch) {
+            return res.status(400).json({ error: "Current password is incorrect." });
+        }
+
+        const hashedPassword = await bcrypt.hash(newPassword, 10);
+        await prisma.user.update({
+            where: { id: req.user.id },
+            data: { password: hashedPassword }
+        });
+
+        res.json({ message: "Password updated successfully." });
+    } catch (error) {
+        console.error("PASSWORD UPDATE ERROR:", error);
+        res.status(500).json({ error: "Failed to update password" });
     }
 });
 
@@ -159,6 +286,53 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
             where: { userId: req.user.id },
             orderBy: { createdAt: 'desc' }
         });
+
+        // Auto-resolve detail links for older notifications where link is null (e.g. REQ1001, TKT-1234, AMC-1234, PRJ-1234)
+        const missingLinks = notifications.filter(n => !n.link);
+        if (missingLinks.length > 0) {
+            const codePattern = /\b[A-Z]{2,6}-?\d+\b/gi;
+            const codes = new Set();
+
+            for (const n of missingLinks) {
+                const text = `${n.title || ''} ${n.description || ''}`;
+                const matches = text.match(codePattern) || [];
+                matches.forEach(code => codes.add(code.toUpperCase()));
+            }
+
+            if (codes.size > 0) {
+                const codeList = Array.from(codes);
+                const [tickets, projects] = await Promise.all([
+                    prisma.request.findMany({
+                        where: { ticketNum: { in: codeList } },
+                        select: { id: true, ticketNum: true }
+                    }),
+                    prisma.project.findMany({
+                        where: { projectNum: { in: codeList } },
+                        select: { id: true, projectNum: true }
+                    })
+                ]);
+
+                const ticketMap = new Map(tickets.map(t => [t.ticketNum.toUpperCase(), t.id]));
+                const projectMap = new Map(projects.map(p => [p.projectNum.toUpperCase(), p.id]));
+
+                for (const n of missingLinks) {
+                    const text = `${n.title || ''} ${n.description || ''}`;
+                    const matches = text.match(codePattern) || [];
+                    for (const rawCode of matches) {
+                        const code = rawCode.toUpperCase();
+                        if (ticketMap.has(code)) {
+                            n.link = `/tickets/${ticketMap.get(code)}`;
+                            break;
+                        }
+                        if (projectMap.has(code)) {
+                            n.link = `/projects/${projectMap.get(code)}`;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         res.json(notifications);
     } catch (error) {
         res.status(500).json({ error: "Failed to fetch notifications" });
@@ -202,11 +376,16 @@ app.delete('/api/notifications', requireAuth, async (req, res) => {
 app.post('/api/notifications/push', requireAuth, async (req, res) => {
     if (req.user.role !== 'Super_Admin') return res.status(403).json({ error: "Unauthorized" });
     try {
-        const { title, description, dueDate } = req.body;
-        const users = await prisma.user.findMany({ where: { status: 'Active' } });
+        const { title, description, dueDate, link } = req.body;
+        const users = await prisma.user.findMany({
+            where: { status: 'Active', accountSource: 'PORTAL' }
+        });
 
         const notifications = users.map(u => ({
-            userId: u.id, title, description,
+            userId: u.id,
+            title,
+            description,
+            link: link || null,
             dueDate: dueDate ? new Date(dueDate) : null
         }));
 
@@ -256,13 +435,7 @@ app.get('/api/properties', requireAuth, async (req, res) => {
         let whereClause = { isActive: true };
 
         if (currentUser.role !== 'Super_Admin') {
-            let allowedProps = currentUser.propertyId ? [currentUser.propertyId] : [];
-            const perms = currentUser.permissions ? JSON.parse(currentUser.permissions) : {};
-
-            if (perms.multi_property && Array.isArray(perms.multi_property)) {
-                allowedProps = [...new Set([...allowedProps, ...perms.multi_property])];
-            }
-            whereClause.id = { in: allowedProps };
+            whereClause.id = { in: getAllowedPropertyIds(currentUser) };
         }
 
         const properties = await prisma.property.findMany({ where: whereClause });
@@ -340,7 +513,7 @@ app.get('/api/audit', requireAuth, async (req, res) => {
         tickets.forEach(t => auditTrail.push({
             date: t.createdAt,
             user: cleanEmail(t.user?.email),
-            action: 'Created Ticket',
+            action: t.sourceChannel === 'EMAIL' ? 'Created Ticket (Email)' : 'Created Ticket',
             module: 'Tickets',
             details: `Ticket ID: ${t.ticketNum}`
         }));
@@ -408,20 +581,21 @@ app.get('/api/audit', requireAuth, async (req, res) => {
 // ==========================================
 app.get('/api/users', requireAuth, async (req, res) => {
     try {
-        const { propertyFilter, includeInactive } = req.query;
+        const { propertyFilter, includeInactive, source } = req.query;
         const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
 
         let whereClause = {
             status: includeInactive === 'true' ? { in: ['Active', 'Inactive'] } : 'Active'
         };
 
-        if (currentUser.role !== 'Super_Admin') {
-            let allowedProps = currentUser.propertyId ? [currentUser.propertyId] : [];
-            const perms = currentUser.permissions ? JSON.parse(currentUser.permissions) : {};
+        if (source === 'portal') {
+            whereClause.accountSource = 'PORTAL';
+        } else if (source === 'email') {
+            whereClause.accountSource = 'EMAIL_CONTACT';
+        }
 
-            if (perms.multi_property && Array.isArray(perms.multi_property)) {
-                allowedProps = [...new Set([...allowedProps, ...perms.multi_property.map(Number)])];
-            }
+        if (currentUser.role !== 'Super_Admin') {
+            const allowedProps = getAllowedPropertyIds(currentUser);
 
             if (propertyFilter && propertyFilter !== 'All') {
                 const targetPropId = parseInt(propertyFilter);
@@ -473,6 +647,7 @@ app.post('/api/users', requireAuth, async (req, res) => {
                 role,
                 phone,
                 status: 'Active',
+                accountSource: 'PORTAL',
                 propertyId: propertyId ? parseInt(propertyId) : null
             },
             include: { property: true }
@@ -523,6 +698,51 @@ app.put('/api/users/:id', requireAuth, async (req, res) => {
         }
         console.error("USER UPDATE ERROR:", error);
         res.status(500).json({ error: "Failed to update user" });
+    }
+});
+
+// POST Promote an auto-captured Email Contact into a full Portal Staff account
+app.post('/api/users/:id/promote', requireAuth, async (req, res) => {
+    if (req.user.role !== 'Admin' && req.user.role !== 'Super_Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
+    try {
+        const targetId = parseInt(req.params.id);
+        const { username, firstName, lastName, password, role, phone, propertyId } = req.body;
+
+        if (!username || !username.trim()) {
+            return res.status(400).json({ error: "Username is required" });
+        }
+        if (!password || password.length < 6) {
+            return res.status(400).json({ error: "Password must be at least 6 characters" });
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        const updatedUser = await prisma.user.update({
+            where: { id: targetId },
+            data: {
+                username: username.trim().toLowerCase(),
+                firstName: typeof firstName === 'string' && firstName.trim() ? firstName.trim() : null,
+                lastName: typeof lastName === 'string' && lastName.trim() ? lastName.trim() : null,
+                password: hashedPassword,
+                role: role || 'User',
+                phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
+                propertyId: propertyId && propertyId !== 'Global' ? parseInt(propertyId) : null,
+                accountSource: 'PORTAL',
+                status: 'Active'
+            },
+            include: { property: true }
+        });
+
+        const { password: _, ...safeUser } = updatedUser;
+        res.json(safeUser);
+    } catch (error) {
+        if (error.code === 'P2002') {
+            return res.status(409).json({ error: "That username is already in use" });
+        }
+        console.error("PROMOTE USER ERROR:", error);
+        res.status(500).json({ error: "Failed to register contact as portal user" });
     }
 });
 
@@ -658,7 +878,7 @@ app.patch('/api/users/:id/status', requireAuth, async (req, res) => {
         const { password: _, ...safeUser } = updatedUser;
         res.json(safeUser);
     } catch (error) {
-        console.error("STATUS UPDATE ERROR:", error);
+        console.error("USER STATUS UPDATE ERROR:", error);
         res.status(500).json({ error: "Failed to update user status" });
     }
 });
@@ -752,19 +972,11 @@ app.get('/api/requests', requireAuth, async (req, res) => {
         const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
         if (!currentUser) return res.status(401).json({ error: "User not found" });
 
-        let allowedProps = [];
-        if (currentUser.role !== 'Super_Admin') {
-            allowedProps = currentUser.propertyId ? [currentUser.propertyId] : [];
-            const perms = currentUser.permissions ? JSON.parse(currentUser.permissions) : {};
-            if (Array.isArray(perms.multi_property)) {
-                allowedProps = [...new Set([...allowedProps, ...perms.multi_property.map(Number)])];
-            }
-        }
+        const allowedProps = currentUser.role !== 'Super_Admin' ? getAllowedPropertyIds(currentUser) : [];
 
         let whereClause = {};
 
         // 1. Standard Users: always see tickets they created OR are tagged in
-        // (even when created by a Global Super Admin or a user from another property)
         if (currentUser.role === 'User') {
             whereClause = {
                 OR: [
@@ -784,6 +996,7 @@ app.get('/api/requests', requireAuth, async (req, res) => {
                 if (currentUser.role === 'Super_Admin' || allowedProps.includes(targetPropId)) {
                     whereClause = {
                         OR: [
+                            { propertyId: targetPropId },
                             { user: { propertyId: targetPropId } },
                             { taggedUsers: { some: { propertyId: targetPropId } } }
                         ]
@@ -796,6 +1009,7 @@ app.get('/api/requests', requireAuth, async (req, res) => {
             // 3. Admins in 'All' view: restrict to their allowed properties
             whereClause = {
                 OR: [
+                    { propertyId: { in: allowedProps } },
                     { user: { propertyId: { in: allowedProps } } },
                     { taggedUsers: { some: { propertyId: { in: allowedProps } } } }
                 ]
@@ -804,7 +1018,7 @@ app.get('/api/requests', requireAuth, async (req, res) => {
 
         const requests = await prisma.request.findMany({
             where: whereClause,
-            include: { user: true, taggedUsers: true },
+            include: { user: true, taggedUsers: true, property: true },
             orderBy: { createdAt: 'desc' }
         });
         res.json(requests);
@@ -819,9 +1033,11 @@ app.get('/api/requests/:id', requireAuth, async (req, res) => {
         const request = await prisma.request.findUnique({
             where: { id: parseInt(req.params.id) },
             include: {
+                property: true,
                 user: { select: { email: true, username: true, role: true, firstName: true, lastName: true, status: true } },
                 taggedUsers: true,
                 comments: {
+                    where: req.user.role === 'User' ? { isInternalNote: false } : undefined,
                     include: {
                         user: { select: { email: true, username: true, role: true, firstName: true, lastName: true, status: true } }
                     },
@@ -839,10 +1055,11 @@ app.get('/api/requests/:id', requireAuth, async (req, res) => {
     }
 });
 
-// Create New Ticket with Sequential REQ1001 Numbering
+// Create New Ticket with Sequential REQ1001 Numbering + Outbound Email Ack
 app.post('/api/requests', requireAuth, async (req, res) => {
     try {
-        const { title, description, category, priority, taggedUserIds } = req.body;
+        const { title, description, category, priority, taggedUserIds, propertyId } = req.body;
+        const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
 
         const connectTags = taggedUserIds && taggedUserIds.length > 0
             ? { connect: taggedUserIds.map(id => ({ id: parseInt(id) })) }
@@ -863,6 +1080,10 @@ app.post('/api/requests', requireAuth, async (req, res) => {
             }
         }
         const ticketNum = `REQ${maxNum + 1}`;
+        const resolvedPropertyId =
+            propertyId && propertyId !== 'Global'
+                ? parseInt(propertyId)
+                : (currentUser?.propertyId || null);
 
         const newTicket = await prisma.request.create({
             data: {
@@ -873,9 +1094,11 @@ app.post('/api/requests', requireAuth, async (req, res) => {
                 priority,
                 status: 'Open',
                 userId: req.user.id,
+                propertyId: resolvedPropertyId,
+                sourceChannel: 'PORTAL',
                 taggedUsers: connectTags
             },
-            include: { user: true, taggedUsers: true }
+            include: { user: true, taggedUsers: true, property: true }
         });
 
         // Trigger Notification for tagged staff
@@ -883,10 +1106,14 @@ app.post('/api/requests', requireAuth, async (req, res) => {
             const notifications = taggedUserIds.map(id => ({
                 userId: parseInt(id),
                 title: `You were tagged in a new ticket`,
-                description: `Ticket ${newTicket.ticketNum}: ${title}`
+                description: `Ticket ${newTicket.ticketNum}: ${title}`,
+                link: `/tickets/${newTicket.id}`
             }));
             await prisma.notification.createMany({ data: notifications });
         }
+
+        // Send branded auto-acknowledgment email asynchronously
+        sendTicketCreatedEmail(prisma, newTicket.id);
 
         res.status(201).json(newTicket);
     } catch (error) {
@@ -910,14 +1137,15 @@ app.put('/api/requests/:id', requireAuth, async (req, res) => {
                 title, description, category, priority,
                 ...(connectTags && { taggedUsers: connectTags })
             },
-            include: { user: true, taggedUsers: true }
+            include: { user: true, taggedUsers: true, property: true }
         });
 
         if (taggedUserIds && taggedUserIds.length > 0) {
             const notifications = taggedUserIds.map(id => ({
                 userId: parseInt(id),
                 title: `Update on Ticket ${updatedTicket.ticketNum}`,
-                description: `Modifications were made to a ticket you are tagged in.`
+                description: `Modifications were made to a ticket you are tagged in.`,
+                link: `/tickets/${updatedTicket.id}`
             }));
             await prisma.notification.createMany({ data: notifications });
         }
@@ -929,15 +1157,62 @@ app.put('/api/requests/:id', requireAuth, async (req, res) => {
 });
 
 app.patch('/api/requests/:id/status', requireAuth, async (req, res) => {
-    if (req.user.role !== 'Admin' && req.user.role !== 'Super_Admin') return res.status(403).json({ error: "Unauthorized" });
+    if (req.user.role !== 'Admin' && req.user.role !== 'Super_Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
     try {
-        const { status } = req.body;
+        const requestId = parseInt(req.params.id);
+        const { status, resolutionNote, notifyRequester = true } = req.body;
+
+        const existingTicket = await prisma.request.findUnique({
+            where: { id: requestId },
+            select: { status: true }
+        });
+        if (!existingTicket) {
+            return res.status(404).json({ error: "Ticket not found" });
+        }
+
+        const previousStatus = existingTicket.status || 'Open';
         const updatedTicket = await prisma.request.update({
-            where: { id: parseInt(req.params.id) },
+            where: { id: requestId },
             data: { status }
         });
-        res.json(updatedTicket);
+
+        // Record status transition, actor, and optional note in Ticket Discussion
+        const trimmedNote = typeof resolutionNote === 'string' ? resolutionNote.trim() : '';
+        const headerLine = `Status changed from ${previousStatus} to ${status}`;
+        const logMessage = trimmedNote ? `${headerLine}\n${trimmedNote}` : headerLine;
+
+        const statusComment = await prisma.comment.create({
+            data: {
+                message: logMessage,
+                requestId,
+                userId: req.user.id,
+                sourceChannel: 'STATUS_CHANGE',
+                isInternalNote: false
+            },
+            include: {
+                user: {
+                    select: {
+                        email: true,
+                        username: true,
+                        role: true,
+                        firstName: true,
+                        lastName: true,
+                        status: true
+                    }
+                }
+            }
+        });
+
+        if (notifyRequester !== false) {
+            const actor = await prisma.user.findUnique({ where: { id: req.user.id } });
+            sendTicketStatusEmail(prisma, updatedTicket.id, actor, trimmedNote);
+        }
+
+        res.json({ ...updatedTicket, statusComment });
     } catch (error) {
+        console.error("STATUS UPDATE ERROR:", error);
         res.status(500).json({ error: "Failed to update ticket status" });
     }
 });
@@ -945,9 +1220,22 @@ app.patch('/api/requests/:id/status', requireAuth, async (req, res) => {
 app.delete('/api/requests/:id', requireAuth, async (req, res) => {
     if (req.user.role !== 'Admin' && req.user.role !== 'Super_Admin') return res.status(403).json({ error: "Unauthorized" });
     try {
-        await prisma.request.delete({ where: { id: parseInt(req.params.id) } });
-        res.json({ message: "Ticket deleted successfully" });
+        const requestId = parseInt(req.params.id);
+
+        // Remove any uploaded comment attachments from disk before deleting the ticket
+        const commentsWithFiles = await prisma.comment.findMany({
+            where: { requestId, fileUrl: { not: null } },
+            select: { fileUrl: true }
+        });
+
+        for (const c of commentsWithFiles) {
+            deleteUploadedFile(c.fileUrl);
+        }
+
+        await prisma.request.delete({ where: { id: requestId } });
+        res.json({ message: "Ticket and attached files deleted successfully" });
     } catch (error) {
+        console.error("DELETE TICKET ERROR:", error);
         res.status(500).json({ error: "Failed to delete ticket" });
     }
 });
@@ -955,23 +1243,37 @@ app.delete('/api/requests/:id', requireAuth, async (req, res) => {
 app.post('/api/requests/:id/comments', requireAuth, upload.single('document'), async (req, res) => {
     try {
         const { message } = req.body;
+        const isStaff = req.user.role === 'Admin' || req.user.role === 'Super_Admin';
+        const isInternalNote = isStaff && (req.body.isInternalNote === true || req.body.isInternalNote === 'true');
+
         // NGINX FIX: Prepend /api/ to the database save path
         const fileUrl = req.file ? `/api/uploads/${req.file.filename}` : null;
         const fileName = req.file ? req.file.originalname : null;
+        const requestId = parseInt(req.params.id);
 
         const newComment = await prisma.comment.create({
             data: {
                 message: message || "",
-                fileUrl, fileName,
-                requestId: parseInt(req.params.id),
-                userId: req.user.id
+                fileUrl,
+                fileName,
+                requestId,
+                userId: req.user.id,
+                sourceChannel: 'PORTAL',
+                isInternalNote
             },
             include: {
                 user: { select: { email: true, username: true, role: true, firstName: true, lastName: true, status: true } }
             }
         });
+
+        // Dispatch threaded email reply unless marked as an internal IT note
+        if (!newComment.isInternalNote) {
+            sendTicketReplyEmail(prisma, requestId, newComment.id);
+        }
+
         res.status(201).json(newComment);
     } catch (error) {
+        console.error("COMMENT CREATE ERROR:", error);
         res.status(500).json({ error: "Failed to post comment" });
     }
 });
@@ -1029,7 +1331,8 @@ app.post('/api/projects', requireAuth, async (req, res) => {
             const notifications = taggedUserIds.map(id => ({
                 userId: parseInt(id),
                 title: `You were tagged in a new Project`,
-                description: `${newProject.projectNum}: ${title}`
+                description: `${newProject.projectNum}: ${title}`,
+                link: `/projects/${newProject.id}`
             }));
             await prisma.notification.createMany({ data: notifications });
         }
@@ -1407,16 +1710,17 @@ app.get('/api/reports/tickets', requireAuth, async (req, res) => {
     if (userId && userId !== 'All') whereClause.userId = parseInt(userId);
 
     if (propertyId && propertyId !== 'All') {
-        whereClause.user = {
-            ...whereClause.user,
-            propertyId: parseInt(propertyId)
-        };
+        const targetPropId = parseInt(propertyId);
+        whereClause.OR = [
+            { propertyId: targetPropId },
+            { user: { propertyId: targetPropId } }
+        ];
     }
 
     try {
         const requests = await prisma.request.findMany({
             where: whereClause,
-            include: { user: { include: { property: true } } },
+            include: { user: { include: { property: true } }, property: true },
             orderBy: { createdAt: 'desc' }
         });
         res.json(requests);
@@ -1675,26 +1979,358 @@ app.get('/api/checklists/logs', requireAuth, async (req, res) => {
 });
 
 // ==========================================
-// EMAIL SETTINGS (IMAP / WEBHOOK) STUB
+// MULTI-HOTEL EMAIL SETTINGS & WEBHOOKS
 // ==========================================
-let mockEmailConfigs = [];
-
-app.get('/api/email-settings', requireAuth, (req, res) => {
-    if (req.user.role !== 'Super_Admin') return res.status(403).json({ error: "Unauthorized" });
-    res.json(mockEmailConfigs);
+app.get('/api/email-settings/detect', requireAuth, (req, res) => {
+    res.json(detectEmailSettings(req.query.email || ''));
 });
 
-app.post('/api/email-settings', requireAuth, (req, res) => {
-    if (req.user.role !== 'Super_Admin') return res.status(403).json({ error: "Unauthorized" });
-    const newConfig = { id: Date.now(), ...req.body };
-    mockEmailConfigs.push(newConfig);
-    res.status(201).json(newConfig);
+// GET Email Configs (Super_Admin: All | Admin: Assigned Hotel(s) Only)
+app.get('/api/email-settings', requireAuth, async (req, res) => {
+    if (req.user.role !== 'Super_Admin' && req.user.role !== 'Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
+    try {
+        const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+        let whereClause = {};
+
+        if (req.user.role !== 'Super_Admin') {
+            const allowedProps = getAllowedPropertyIds(currentUser);
+            whereClause = { propertyId: { in: allowedProps.length > 0 ? allowedProps : [-1] } };
+        }
+
+        const configs = await prisma.emailConfig.findMany({
+            where: whereClause,
+            include: { property: { select: { id: true, name: true, code: true } } },
+            orderBy: { createdAt: 'desc' }
+        });
+
+        // Never expose encrypted password hashes to the frontend
+        const safeConfigs = configs.map(({ imapPassword, smtpPassword, ...rest }) => ({
+            ...rest,
+            hasImapPassword: Boolean(imapPassword),
+            hasSmtpPassword: Boolean(smtpPassword)
+        }));
+        res.json(safeConfigs);
+    } catch (error) {
+        console.error("GET EMAIL SETTINGS ERROR:", error);
+        res.status(500).json({ error: "Failed to fetch email configurations" });
+    }
 });
 
-app.delete('/api/email-settings/:id', requireAuth, (req, res) => {
-    if (req.user.role !== 'Super_Admin') return res.status(403).json({ error: "Unauthorized" });
-    mockEmailConfigs = mockEmailConfigs.filter(c => c.id !== parseInt(req.params.id));
-    res.json({ success: true });
+// POST Create Email Config
+app.post('/api/email-settings', requireAuth, async (req, res) => {
+    if (req.user.role !== 'Super_Admin' && req.user.role !== 'Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
+    try {
+        const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+        let targetPropertyId = null;
+
+        if (req.user.role === 'Super_Admin') {
+            targetPropertyId =
+                req.body.propertyId && req.body.propertyId !== 'Global'
+                    ? parseInt(req.body.propertyId)
+                    : null;
+        } else {
+            const allowedProps = getAllowedPropertyIds(currentUser);
+            const requestedProp =
+                req.body.propertyId && req.body.propertyId !== 'Global'
+                    ? parseInt(req.body.propertyId)
+                    : currentUser.propertyId;
+
+            if (!requestedProp || !allowedProps.includes(requestedProp)) {
+                return res.status(403).json({ error: "You can only configure mailboxes for your assigned hotel(s)." });
+            }
+            targetPropertyId = requestedProp;
+        }
+
+        const {
+            displayName, email, provider, type,
+            imapHost, imapPort, imapTls, imapUser, imapPassword,
+            smtpHost, smtpPort, smtpSecure, smtpUser, smtpPassword,
+            sameAuthAsImap, allowUnregistered, autoAck, isActive
+        } = req.body;
+
+        if (!email || !email.trim()) {
+            return res.status(400).json({ error: "Support email address is required." });
+        }
+
+        const cleanAddr = email.trim().toLowerCase();
+
+        const created = await prisma.emailConfig.create({
+            data: {
+                propertyId: targetPropertyId,
+                displayName: (displayName || `${cleanAddr} IT Desk`).trim(),
+                email: cleanAddr,
+                provider: provider || 'Custom',
+                type: type || 'IMAP',
+                imapHost: imapHost || null,
+                imapPort: parseInt(imapPort) || 993,
+                imapTls: imapTls !== false,
+                imapUser: (imapUser || cleanAddr).trim(),
+                imapPassword: imapPassword ? encrypt(imapPassword) : null,
+                smtpHost: smtpHost || null,
+                smtpPort: parseInt(smtpPort) || 587,
+                smtpSecure: Boolean(smtpSecure),
+                smtpUser: (smtpUser || cleanAddr).trim(),
+                smtpPassword: sameAuthAsImap ? null : (smtpPassword ? encrypt(smtpPassword) : null),
+                sameAuthAsImap: sameAuthAsImap !== false,
+                allowUnregistered: allowUnregistered !== false,
+                autoAck: autoAck !== false,
+                isActive: isActive !== false
+            },
+            include: { property: { select: { id: true, name: true, code: true } } }
+        });
+
+        const { imapPassword: _i, smtpPassword: _s, ...safe } = created;
+        if (created.type === 'IMAP') {
+            await initializeMailboxBaseline(prisma, created.id);
+        }
+        res.status(201).json({ ...safe, hasImapPassword: Boolean(_i), hasSmtpPassword: Boolean(_s) });
+    } catch (error) {
+        if (error.code === 'P2002') {
+            return res.status(409).json({ error: "A mailbox is already configured for this hotel or email address." });
+        }
+        console.error("CREATE EMAIL CONFIG ERROR:", error);
+        res.status(500).json({ error: "Failed to save email configuration" });
+    }
+});
+
+// PUT Update Email Config
+app.put('/api/email-settings/:id', requireAuth, async (req, res) => {
+    if (req.user.role !== 'Super_Admin' && req.user.role !== 'Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
+    try {
+        const id = parseInt(req.params.id);
+        const existing = await prisma.emailConfig.findUnique({ where: { id } });
+        if (!existing) return res.status(404).json({ error: "Configuration not found" });
+
+        if (req.user.role === 'Admin') {
+            const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+            const allowedProps = getAllowedPropertyIds(currentUser);
+            if (!existing.propertyId || !allowedProps.includes(existing.propertyId)) {
+                return res.status(403).json({ error: "You can only edit mailboxes for your assigned hotel(s)." });
+            }
+        }
+
+        const {
+            displayName, email, provider, type,
+            imapHost, imapPort, imapTls, imapUser, imapPassword,
+            smtpHost, smtpPort, smtpSecure, smtpUser, smtpPassword,
+            sameAuthAsImap, allowUnregistered, autoAck, isActive, propertyId
+        } = req.body;
+
+        const cleanAddr = (email || existing.email).trim().toLowerCase();
+
+        const updateData = {
+            displayName: (displayName || existing.displayName).trim(),
+            email: cleanAddr,
+            provider: provider || existing.provider,
+            type: type || existing.type,
+            imapHost: imapHost || null,
+            imapPort: parseInt(imapPort) || 993,
+            imapTls: imapTls !== false,
+            imapUser: (imapUser || cleanAddr).trim(),
+            smtpHost: smtpHost || null,
+            smtpPort: parseInt(smtpPort) || 587,
+            smtpSecure: Boolean(smtpSecure),
+            smtpUser: (smtpUser || cleanAddr).trim(),
+            sameAuthAsImap: sameAuthAsImap !== false,
+            allowUnregistered: allowUnregistered !== false,
+            autoAck: autoAck !== false,
+            isActive: isActive !== false,
+            ...(imapPassword ? { imapPassword: encrypt(imapPassword) } : {}),
+            ...(smtpPassword ? { smtpPassword: encrypt(smtpPassword) } : {}),
+            ...(req.user.role === 'Super_Admin' && propertyId !== undefined
+                ? { propertyId: propertyId && propertyId !== 'Global' ? parseInt(propertyId) : null }
+                : {})
+        };
+
+        const updated = await prisma.emailConfig.update({
+            where: { id },
+            data: updateData,
+            include: { property: { select: { id: true, name: true, code: true } } }
+        });
+
+        const { imapPassword: _i, smtpPassword: _s, ...safe } = updated;
+        res.json({ ...safe, hasImapPassword: Boolean(_i), hasSmtpPassword: Boolean(_s) });
+    } catch (error) {
+        if (error.code === 'P2002') {
+            return res.status(409).json({ error: "That email address or hotel is already assigned to another mailbox." });
+        }
+        console.error("UPDATE EMAIL CONFIG ERROR:", error);
+        res.status(500).json({ error: "Failed to update email configuration" });
+    }
+});
+
+// DELETE Email Config
+app.delete('/api/email-settings/:id', requireAuth, async (req, res) => {
+    if (req.user.role !== 'Super_Admin' && req.user.role !== 'Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
+    try {
+        const id = parseInt(req.params.id);
+        const existing = await prisma.emailConfig.findUnique({ where: { id } });
+        if (!existing) return res.status(404).json({ error: "Configuration not found" });
+
+        if (req.user.role === 'Admin') {
+            const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+            const allowedProps = getAllowedPropertyIds(currentUser);
+            if (!existing.propertyId || !allowedProps.includes(existing.propertyId)) {
+                return res.status(403).json({ error: "Unauthorized for this property" });
+            }
+        }
+
+        await prisma.emailConfig.delete({ where: { id } });
+        res.json({ success: true });
+    } catch (error) {
+        res.status(500).json({ error: "Failed to delete email configuration" });
+    }
+});
+
+// POST Test Mailbox Connection (IMAP + SMTP + Sends Verification Email)
+app.post('/api/email-settings/:id/test', requireAuth, async (req, res) => {
+    if (req.user.role !== 'Super_Admin' && req.user.role !== 'Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
+    try {
+        const id = parseInt(req.params.id);
+        const existing = await prisma.emailConfig.findUnique({ where: { id } });
+        if (!existing) return res.status(404).json({ error: "Configuration not found" });
+
+        const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+        if (req.user.role === 'Admin') {
+            const allowedProps = getAllowedPropertyIds(currentUser);
+            if (!existing.propertyId || !allowedProps.includes(existing.propertyId)) {
+                return res.status(403).json({ error: "Unauthorized for this property" });
+            }
+        }
+
+        const result = await testEmailConfig(prisma, id, req.body.testEmail || currentUser.email);
+        res.json({ success: true, result });
+    } catch (error) {
+        res.status(400).json({ success: false, error: error.message });
+    }
+});
+
+// POST Trigger Immediate IMAP Sync
+app.post('/api/email-settings/:id/sync', requireAuth, async (req, res) => {
+    if (req.user.role !== 'Super_Admin' && req.user.role !== 'Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
+    try {
+        const id = parseInt(req.params.id);
+        const config = await prisma.emailConfig.findUnique({
+            where: { id },
+            include: { property: true }
+        });
+        if (!config) return res.status(404).json({ error: "Configuration not found" });
+
+        if (req.user.role === 'Admin') {
+            const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+            const allowedProps = getAllowedPropertyIds(currentUser);
+            if (!config.propertyId || !allowedProps.includes(config.propertyId)) {
+                return res.status(403).json({ error: "Unauthorized for this property" });
+            }
+        }
+
+        const result = await syncMailbox(prisma, config);
+        res.json(result);
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// POST Fast-Forward Mailbox Baseline (Skip Backlog)
+app.post('/api/email-settings/:id/skip-backlog', requireAuth, async (req, res) => {
+    if (req.user.role !== 'Super_Admin' && req.user.role !== 'Admin') {
+        return res.status(403).json({ error: "Unauthorized" });
+    }
+    try {
+        const id = parseInt(req.params.id);
+        const existing = await prisma.emailConfig.findUnique({ where: { id } });
+        if (!existing) return res.status(404).json({ error: "Configuration not found" });
+
+        if (req.user.role === 'Admin') {
+            const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
+            const allowedProps = getAllowedPropertyIds(currentUser);
+            if (!existing.propertyId || !allowedProps.includes(existing.propertyId)) {
+                return res.status(403).json({ error: "Unauthorized for this property" });
+            }
+        }
+
+        const result = await initializeMailboxBaseline(prisma, id);
+        if (!result) return res.status(400).json({ error: "Could not read mailbox baseline." });
+        res.json({ success: true, ...result });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// POST Inbound Webhook Push (SendGrid / Mailgun / Postmark)
+app.post(['/api/webhooks/inbound-email', '/api/webhooks/inbound-email/:propertyCode'], upload.any(), async (req, res) => {
+    try {
+        const { propertyCode } = req.params;
+        let emailConfig = null;
+
+        if (propertyCode && propertyCode.toLowerCase() !== 'global') {
+            const prop = await prisma.property.findFirst({ where: { code: propertyCode.toUpperCase() } });
+            if (prop) {
+                emailConfig = await prisma.emailConfig.findFirst({
+                    where: { propertyId: prop.id, isActive: true },
+                    include: { property: true }
+                });
+            }
+        }
+
+        if (!emailConfig) {
+            emailConfig = await prisma.emailConfig.findFirst({
+                where: { isActive: true, type: 'WEBHOOK' },
+                include: { property: true }
+            });
+        }
+
+        if (!emailConfig) return res.status(404).send("No active webhook mailbox configured");
+
+        const rawFrom = req.body.from || "";
+        const emailMatch = rawFrom.match(/<(.+)>/);
+        const parsed = {
+            from: {
+                value: [{
+                    address: emailMatch ? emailMatch[1] : rawFrom,
+                    name: rawFrom.replace(/<.+>/, '').trim()
+                }]
+            },
+            subject: req.body.subject || "No Subject",
+            text: req.body.text || req.body['body-plain'] || "",
+            html: req.body.html || req.body['body-html'] || "",
+            messageId: req.body['Message-Id'] || `webhook-${Date.now()}@easemytasks.in`,
+            inReplyTo: req.body['In-Reply-To'] || null,
+            references: req.body['References'] || null,
+            headers: new Map(),
+            attachments: (req.files || []).map(f => ({
+                filename: f.originalname,
+                contentType: f.mimetype,
+                size: f.size,
+                content: fs.readFileSync(f.path)
+            }))
+        };
+
+        const result = await processInboundEmail(prisma, parsed, emailConfig);
+        res.status(200).json({ ok: true, ...result });
+    } catch (error) {
+        console.error("WEBHOOK ERROR:", error);
+        res.status(500).send("Webhook processing failed");
+    } finally {
+        // Remove temporary Multer files after processInboundEmail has filtered & saved valid ones
+        for (const f of req.files || []) {
+            if (f.path && fs.existsSync(f.path)) {
+                try { fs.unlinkSync(f.path); } catch (_) {}
+            }
+        }
+    }
 });
 
 // ==========================================
@@ -1733,7 +2369,8 @@ cron.schedule('0 8 * * *', async () => {
                             title: `URGENT: License Renewal Required for ${contract.vendorProduct}`,
                             description: `The AMC/License for ${contract.vendorProduct} is expiring in exactly 30 days.`,
                             category: 'AMC_Renewal', priority: 'High', status: 'Open',
-                            userId: adminUser.id
+                            userId: adminUser.id,
+                            propertyId: contract.propertyId || null
                         }
                     });
                 }
@@ -1751,15 +2388,7 @@ app.get('/api/resources', requireAuth, async (req, res) => {
     try {
         const { propertyFilter } = req.query;
         const currentUser = await prisma.user.findUnique({ where: { id: req.user.id } });
-
-        let allowedProps = [];
-        if (currentUser.role !== 'Super_Admin') {
-            allowedProps = currentUser.propertyId ? [currentUser.propertyId] : [];
-            const perms = currentUser.permissions ? JSON.parse(currentUser.permissions) : {};
-            if (perms.multi_property && Array.isArray(perms.multi_property)) {
-                allowedProps = [...new Set([...allowedProps, ...perms.multi_property.map(Number)])];
-            }
-        }
+        const allowedProps = currentUser.role !== 'Super_Admin' ? getAllowedPropertyIds(currentUser) : [];
 
         let whereClause = {};
 
@@ -1887,13 +2516,7 @@ app.get('/api/my-properties', requireAuth, async (req, res) => {
         let whereClause = { isActive: true };
 
         if (currentUser.role !== 'Super_Admin') {
-            let allowedProps = currentUser.propertyId ? [currentUser.propertyId] : [];
-            const perms = currentUser.permissions ? JSON.parse(currentUser.permissions) : {};
-
-            if (perms.multi_property && Array.isArray(perms.multi_property)) {
-                allowedProps = [...new Set([...allowedProps, ...perms.multi_property])];
-            }
-            whereClause.id = { in: allowedProps };
+            whereClause.id = { in: getAllowedPropertyIds(currentUser) };
         }
 
         const properties = await prisma.property.findMany({
@@ -1926,4 +2549,5 @@ app.get('/api/users/me/permissions', requireAuth, async (req, res) => {
 // ==========================================
 app.listen(PORT, () => {
     console.log(`Backend securely running on http://localhost:${PORT}`);
+    startEmailPolling(prisma);
 });
